@@ -51,7 +51,7 @@ export const PRESETS = {
       { x: -0.06, y: 0, I: 6, s: 1, name: 'A' },
       { x: 0.06, y: 0, I: 6, s: 1, name: 'B' },
     ],
-    probe: { x: 0, y: 0.05 },
+    probe: { x: 0, y: 0 },
   },
   opuestos: {
     name: 'Dos paralelos, sentidos opuestos',
