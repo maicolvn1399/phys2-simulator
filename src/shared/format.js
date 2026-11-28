@@ -49,3 +49,30 @@ export function vecText(comps, units = ['î', 'ĵ', 'k̂']) {
   });
   return out.length ? `(${out.join(' ')})` : '0';
 }
+
+/* ---------- prefijos del SI (n, µ, m, —, k) para corriente y campo magnético ---------- */
+const PRE = [['n', 1e-9, 'n'], ['µ', 1e-6, '\\mu '], ['m', 1e-3, 'm'], ['', 1, ''], ['k', 1e3, 'k']];
+/** Prefijo adecuado para |v| (el mayor cuyo factor no supera a |v|). `def` = símbolo si v = 0. */
+export function siPre(v, def = '') {
+  const a = Math.abs(v);
+  if (!(a > 0)) return PRE.find(p => p[0] === def) || PRE[3];
+  for (let i = PRE.length - 1; i >= 0; i--) if (a >= PRE[i][1] * 0.9995) return PRE[i];
+  return PRE[0];
+}
+/** Prefijo común para varios valores (usa el mayor), para que una suma o tabla use una sola unidad. */
+export const siScale = (vals, def = 'µ') => siPre(Math.max(0, ...vals.map(Math.abs)), def);
+export const PREFIXES = PRE;
+/** Texto con prefijo automático: 0,0409 µT → "40,90 nT". */
+export const siText = (v, unit, d = 2, def = '') => { const [p, f] = siPre(v, def); return `${nf(v / f, d)} ${p}${unit}`; };
+export const bText = (v, d = 2) => siText(v, 'T', d, 'µ');
+export const iText = (I, d = 1) => siText(I, 'A', d, '');
+/** Unidad en TeX para un prefijo: µ → \mu\text{T}. */
+export const preTex = (p, unit) => (p[0] === 'µ' ? `\\mu\\text{${unit}}` : `\\text{${p[0]}${unit}}`);
+/** Corriente en TeX para sustituir: 5 mA → "5{,}0\ \text{mA} = 5{,}0\times 10^{-3}\ \text{A}". */
+export function iTex(I, d = 1) {
+  const p = siPre(I, '');
+  if (p[0] === '') return `${texNum(I, d)}\\ \\text{A}`;
+  return `${texNum(I / p[1], d)}\\ ${preTex(p, 'A')} = ${texSci(I, d)}\\ \\text{A}`;
+}
+/** Corriente en amperes para sustituir dentro de una fórmula: 5 → "5{,}0"; 0,005 → "5{,}0\times 10^{-3}". */
+export const iNumA = (I, d = 1) => (siPre(I, '')[0] === '' ? texNum(I, d) : texSci(I, d));

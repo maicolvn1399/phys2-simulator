@@ -110,7 +110,7 @@ function termTex(c, n, body, den) {
   // c√n = (c·n)/√n
   const cn = frac(a.n * n, a.d);
   const num = cn.n === 1 ? body : `${cn.n}${body}`;
-  return { sign, tex: `\\frac{${num || '1'}}{${cn.d === 1 ? '' : cn.d}${den}\\sqrt{${n}}}` };
+  return { sign, tex: `\\frac{${num || '1'}}{${cn.d === 1 ? '' : cn.d}\\sqrt{${n}}${den ? `\\,${den}` : ''}}` };
 }
 
 /** Suma de surds multiplicada por body/den, p. ej. −μ0 I/(2π a √5). */

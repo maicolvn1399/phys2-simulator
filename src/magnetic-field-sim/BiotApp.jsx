@@ -5,10 +5,12 @@ import BiotEquations from './BiotEquations.jsx';
 import NumField from '../shared/NumField.jsx';
 import Palette, { TOOL_INFO } from './Palette.jsx';
 import { ICON } from './BiotEquations.jsx';
-import { BS_PRESETS, withIds, newId } from './presets.js';
+import { BS_PRESETS, BS_GROUPS, withIds, newId } from './presets.js';
+import { LEN_UNITS, LEN_ORDER, shortNum, snapStep, unitForView } from './units.js';
 import { totalField, segCourse } from './physics.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
-import { nf, vecText } from '../shared/format.js';
+import { nf, vecText, bText, iText, siScale } from '../shared/format.js';
+import CurrentInput from '../shared/CurrentInput.jsx';
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DEG = Math.PI / 180;
@@ -16,7 +18,7 @@ const DEG = Math.PI / 180;
 function fromPreset(key) {
   const p = BS_PRESETS[key];
   const elements = withIds(p.elements);
-  return { presetKey: key, dirty: false, elements, probe: { ...p.probe }, I: p.I, view: p.view, aLen: p.a || 0.05, sel: elements.length ? elements[Math.min(p.focus || 0, elements.length - 1)].id : null, tool: elements.length ? 'pick' : 'seg' };
+  return { presetKey: key, dirty: false, elements, probe: { x: p.probe.x, y: p.probe.y, z: 0 }, I: p.I, view: p.view, aLen: p.a || 0.05, sel: elements.length ? elements[Math.min(p.focus || 0, elements.length - 1)].id : null, tool: elements.length ? 'pick' : 'seg' };
 }
 
 function reducer(s, a) {
@@ -29,7 +31,7 @@ function reducer(s, a) {
     case 'view': return { ...s, view: a.v };
     case 'I': return edit({ I: a.I });
     case 'aLen': return { ...s, aLen: a.v };
-    case 'probe': return edit({ probe: { ...s.probe, ...a.patch } });
+    case 'probe': return edit({ probe: { ...s.probe, ...a.patch, z: 0 } });   // P siempre en el plano de los alambres
     case 'create': { const e = { ...a.e, id: newId() }; return edit({ elements: [...s.elements, e], sel: e.id }); }
     case 'change': return edit({ elements: map(a.id, e => ({ ...e, ...a.patch })) });
     case 'reverse': return edit({ elements: map(a.id, e => (e.type === 'seg'
@@ -53,6 +55,9 @@ export default function BiotApp() {
   const [snap, setSnap] = useState(true);
   const [layers, setLayers] = useState({ map: true, geo: true, sweep: true });
   const [labelMode, setLabelMode] = useState('sym');
+  const [lenUnit, setLenUnit] = useState('cm');   // unidad de longitud que se muestra
+  const LU = LEN_UNITS[lenUnit];
+  const lenTxt = v => nf(v * LU.f, LU.d);
   const tokens = useThemeTokens();
   const { elements, probe, I, sel } = st;
 
@@ -68,17 +73,9 @@ export default function BiotApp() {
   const aSrc = elements.findIndex(el => el.type === 'arc' || (el.type === 'seg' && !el.infA && !el.infB));
   const [sumMode, setSumMode] = useState('sum');
   const preset = BS_PRESETS[st.presetKey];
+  const tb = siScale([...B, ...parts.flatMap(q => q.B)]);   // unidad común de la tabla (nT, µT, mT…)
   const selIdx = elements.findIndex(e => e.id === sel);
   const e = elements[selIdx];
-
-  let check = null;
-  if (preset.expected) {
-    if (st.dirty) check = { kind: 'neutral', text: 'Configuración modificada: ya no se compara con el enunciado. Elige el escenario otra vez para restablecerla.' };
-    else {
-      const ex = preset.expected.B, err = Math.hypot(B[0] - ex[0], B[1] - ex[1], B[2] - ex[2]) / Math.hypot(...ex);
-      check = { kind: err < 0.002 ? 'good' : 'warn', text: `${err < 0.002 ? '✓ Coincide con la respuesta' : '⚠ No coincide con la respuesta'}: ${preset.expected.text} (diferencia ${nf(err * 100, 2)} %)` };
-    }
-  }
 
   const cb = {
     onSelect: useCallback(id => dispatch({ type: 'select', id }), []),
@@ -91,8 +88,9 @@ export default function BiotApp() {
   const tool = TOOL_INFO[st.tool];
   const maxAbs = Math.max(1e-12, ...parts.map(p => Math.abs(p.B[2])), Math.abs(B[2]));
 
-  const cmField = (id, label, value, onCommit, min = -60, max = 60) => (
-    <NumField id={id} label={label} unit="cm" value={value * 100} min={min} max={max} onCommit={v => onCommit(v / 100)} />
+  // campo de longitud en la unidad elegida; min y max en metros
+  const cmField = (id, label, value, onCommit, min = -20, max = 20) => (
+    <NumField id={id} label={label} unit={LU.label} d={LU.d} value={value * LU.f} min={min * LU.f} max={max * LU.f} onCommit={v => onCommit(v / LU.f)} />
   );
 
   return (
@@ -108,12 +106,16 @@ export default function BiotApp() {
           <div className="toolbar">
             <div className="layers">
               <div className="mini-seg" role="group" aria-label="Zoom">
-                {[[0.1, '±10'], [0.2, '±20'], [0.5, '±50 cm']].map(([v, t]) => (
-                  <button key={v} type="button" aria-pressed={st.view === v} onClick={() => dispatch({ type: 'view', v })}>{t}</button>
+                {LU.views.map((v, k, arr) => (
+                  <button key={v} type="button" aria-pressed={st.view === v} onClick={() => dispatch({ type: 'view', v })}>±{shortNum(v * LU.f)}{k === arr.length - 1 ? ` ${LU.label}` : ''}</button>
                 ))}
               </div>
-              <label><input type="checkbox" checked={snap} onChange={ev => setSnap(ev.target.checked)} /> Ajustar (0,5 cm · 15°)</label>
+              <label><input type="checkbox" checked={snap} onChange={ev => setSnap(ev.target.checked)} /> Ajustar ({shortNum(snapStep(st.view) * LU.f)} {LU.label} · 15°)</label>
               <button type="button" className="btn small" onClick={() => setAnimate(a => !a)}>{animate ? '❚❚ Pausar' : '▶ Animar'}</button>
+              <button type="button" className="btn small" disabled={!e} onClick={() => e && dispatch({ type: 'reverse', id: e.id })}
+                title={e ? 'Invierte el sentido de la corriente en el tramo elegido' : 'Elige un tramo (herramienta Seleccionar) para invertir su corriente'}>
+                ⇄ Invertir corriente{e ? ` (tramo ${selIdx + 1})` : ''}
+              </button>
             </div>
           </div>
           <div className="toolbar sub">
@@ -134,7 +136,7 @@ export default function BiotApp() {
           <div className="draw-area">
             <Palette tool={st.tool} onTool={t => dispatch({ type: 'tool', tool: t })} />
             <BiotCanvas elements={elements} probe={probe} I={I} sel={sel} tool={st.tool} snap={snap} animate={animate}
-              view={st.view} tokens={tokens} layers={layers} labelMode={labelMode} aLen={aLen} {...cb} />
+              view={st.view} tokens={tokens} layers={layers} labelMode={labelMode} aLen={aLen} lenUnit={lenUnit} {...cb} />
           </div>
 
           <div className="legend tool-hint-bar">
@@ -153,39 +155,45 @@ export default function BiotApp() {
         <aside>
           <div className="panel">
             <label htmlFor="bsPreset"><h3>Escenario</h3></label>
-            <select id="bsPreset" value={st.presetKey} onChange={ev => dispatch({ type: 'preset', key: ev.target.value })}>
-              {Object.entries(BS_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+            <select id="bsPreset" value={st.presetKey} onChange={ev => { const k = ev.target.value; dispatch({ type: 'preset', key: k }); setLenUnit(unitForView(BS_PRESETS[k].view)); }}>
+              {BS_GROUPS.map(([g, label]) => (
+                <optgroup key={g} label={label}>
+                  {Object.entries(BS_PRESETS).filter(([, p]) => p.group === g).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+                </optgroup>
+              ))}
             </select>
             <p className="hint">{preset.note}{st.dirty ? ' (modificado)' : ''}</p>
-            <AnimatePresence mode="wait">
-              {check && (
-                <motion.div key={check.text} className={`check ${check.kind}`} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-                  {check.text}
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           <div className="panel">
             <h3>Punto P</h3>
-            <div className="coords three">
+            <div className="coords">
               {cmField('bpx', 'x', probe.x, x => dispatch({ type: 'probe', patch: { x } }))}
               {cmField('bpy', 'y', probe.y, y => dispatch({ type: 'probe', patch: { y } }))}
-              {cmField('bpz', 'z', probe.z, z => dispatch({ type: 'probe', patch: { z } }), -30, 30)}
             </div>
-            <label className="row" htmlFor="bpzr"><span>Altura z (fuera del plano)</span><output className="num">{nf(probe.z * 100, 1)} cm</output></label>
-            <input id="bpzr" type="range" min="-20" max="20" step="0.5" value={probe.z * 100} onChange={ev => dispatch({ type: 'probe', patch: { z: Number(ev.target.value) / 100 } })} />
-            <div className="row"><span>|B| en P</span><b className="num">{nf(Math.hypot(...B) * 1e6)} µT</b></div>
+            <div className="row"><span>|B| en P</span><b className="num">{bText(Math.hypot(...B))}</b></div>
           </div>
 
           <div className="panel">
-            <div className="row"><h3>Longitud a</h3><b className="num">a = {nf(aLen * 100, 1)} cm</b></div>
-            <p className="hint">{aSrc >= 0 ? `Se toma del tramo ${aSrc + 1}: ${elements[aSrc].type === 'arc' ? 'su radio R' : 'su largo'}. Las posiciones se escriben como múltiplos de a (por ejemplo P = (a; a/2)) y los resultados salen en términos de a, como en los exámenes.` : 'Se tomará del primer tramo que dibujes (su largo, o el radio si es un arco).'}</p>
+            <div className="row">
+              <h3>Unidad de longitud</h3>
+              <div className="mini-seg" role="group" aria-label="Unidad de longitud">
+                {LEN_ORDER.map(u => (
+                  <button key={u} type="button" aria-pressed={lenUnit === u} onClick={() => { setLenUnit(u); if (u !== lenUnit) dispatch({ type: 'view', v: LEN_UNITS[u].def }); }}>{LEN_UNITS[u].label}</button>
+                ))}
+              </div>
+            </div>
+            <p className="hint">Se usa en todo el simulador: dibujo, tramos y ecuaciones.</p>
           </div>
 
           <div className="panel">
-            <label className="row" htmlFor="bsI"><h3>Corriente</h3><output className="num">I = {nf(I, 1)} A</output></label>
-            <input id="bsI" type="range" min="0.5" max="20" step="0.5" value={I} onChange={ev => dispatch({ type: 'I', I: Number(ev.target.value) })} />
+            <div className="row"><h3>Longitud a</h3><b className="num">a = {lenTxt(aLen)} {LU.label}</b></div>
+            <p className="hint">{aSrc >= 0 ? `Se toma del tramo ${aSrc + 1}: ${elements[aSrc].type === 'arc' ? 'su radio R' : 'su largo'}. Las posiciones se escriben como múltiplos de a (por ejemplo P = (a; a/2)) y los resultados salen en términos de a.` : 'Se tomará del primer tramo que dibujes (su largo, o el radio si es un arco).'}</p>
+          </div>
+
+          <div className="panel">
+            <div className="row"><h3>Corriente</h3><output className="num">I = {iText(I, 2)}</output></div>
+            <CurrentInput id="bsI" value={I} onChange={v => dispatch({ type: 'I', I: v })} />
             <p className="hint">La misma corriente recorre todos los tramos (un solo circuito).</p>
           </div>
 
@@ -211,7 +219,7 @@ export default function BiotApp() {
                 <motion.div key={`ed-${e.id}`} className="editor" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2 }}>
                   <div className="row"><span>Tramo <b>{selIdx + 1}</b> · {KIND[e.type]}</span></div>
                   {e.type === 'poly' ? (
-                    <p className="hint">Curva dibujada a mano con {e.pts.length - 1} tramos rectos, de ({nf(e.pts[0][0] * 100, 1)}; {nf(e.pts[0][1] * 100, 1)}) cm a ({nf(e.pts[e.pts.length - 1][0] * 100, 1)}; {nf(e.pts[e.pts.length - 1][1] * 100, 1)}) cm. Arrástrala para moverla o mueve sus extremos.</p>
+                    <p className="hint">Curva dibujada a mano con {e.pts.length - 1} tramos rectos, de ({lenTxt(e.pts[0][0])}; {lenTxt(e.pts[0][1])}) {LU.label} a ({lenTxt(e.pts[e.pts.length - 1][0])}; {lenTxt(e.pts[e.pts.length - 1][1])}) {LU.label}. Arrástrala para moverla o mueve sus extremos.</p>
                   ) : e.type === 'seg' ? (
                     <>
                       <span className="field-label">Inicio Q₁</span>
@@ -224,8 +232,6 @@ export default function BiotApp() {
                         {cmField(`bx${e.id}`, 'x', e.bx, v => cb.onChange(e.id, { bx: v }))}
                         {cmField(`by${e.id}`, 'y', e.by, v => cb.onChange(e.id, { by: v }))}
                       </div>
-                      <label className="check-row"><input type="checkbox" checked={e.infA} onChange={ev => cb.onChange(e.id, { infA: ev.target.checked })} /> Viene desde el infinito (antes de Q₁)</label>
-                      <label className="check-row"><input type="checkbox" checked={e.infB} onChange={ev => cb.onChange(e.id, { infB: ev.target.checked })} /> Sigue hasta el infinito (después de Q₂)</label>
                     </>
                   ) : (
                     <>
@@ -233,7 +239,7 @@ export default function BiotApp() {
                       <div className="coords three">
                         {cmField(`cx${e.id}`, 'x', e.cx, v => cb.onChange(e.id, { cx: v }))}
                         {cmField(`cy${e.id}`, 'y', e.cy, v => cb.onChange(e.id, { cy: v }))}
-                        {cmField(`r${e.id}`, 'R', e.R, v => cb.onChange(e.id, { R: v }), 0.2, 60)}
+                        {cmField(`r${e.id}`, 'R', e.R, v => cb.onChange(e.id, { R: v }), 0.0002, 20)}
                       </div>
                       <span className="field-label">Ángulos (desde +x, antihorario positivo)</span>
                       <div className="coords">
@@ -244,7 +250,6 @@ export default function BiotApp() {
                     </>
                   )}
                   <div className="btn-row">
-                    <button type="button" className="btn" onClick={() => dispatch({ type: 'reverse', id: e.id })}>⇄ Invertir corriente</button>
                     <button type="button" className="btn danger" onClick={() => dispatch({ type: 'delete', id: e.id })}>Eliminar</button>
                   </div>
                 </motion.div>
@@ -255,7 +260,7 @@ export default function BiotApp() {
       </div>
 
       <div className="results stack">
-        <BiotEquations elements={elements} probe={probe} I={I} parts={parts} B={B} focus={sel} onFocus={cb.onSelect} aLen={aLen} sumMode={sumMode} onSumMode={setSumMode} />
+        <BiotEquations elements={elements} probe={probe} I={I} parts={parts} B={B} focus={sel} onFocus={cb.onSelect} aLen={aLen} sumMode={sumMode} onSumMode={setSumMode} lenUnit={lenUnit} />
         <section className="sheet" aria-labelledby="bsSumTitle">
           <div className="sheet-head"><h2 id="bsSumTitle">Aporte de cada tramo</h2></div>
           <div className="contrib">
@@ -270,7 +275,7 @@ export default function BiotApp() {
                     <motion.span className={`bar ${v >= 0 ? 'pos' : 'neg'}`} initial={false}
                       animate={{ width: `${w}%`, left: v >= 0 ? '50%' : `${50 - w}%` }} transition={{ type: 'spring', stiffness: 260, damping: 30 }} />
                   </span>
-                  <span className="bar-val num">{p.singular ? '—' : `${nf(v * 1e6)} µT`}</span>
+                  <span className="bar-val num">{p.singular ? '—' : bText(v)}</span>
                 </button>
               );
             })}
@@ -281,34 +286,34 @@ export default function BiotApp() {
                 <motion.span className={`bar ${B[2] >= 0 ? 'pos' : 'neg'} strong`} initial={false}
                   animate={{ width: `${(Math.abs(B[2]) / maxAbs) * 50}%`, left: B[2] >= 0 ? '50%' : `${50 - (Math.abs(B[2]) / maxAbs) * 50}%` }} transition={{ type: 'spring', stiffness: 260, damping: 30 }} />
               </span>
-              <span className="bar-val num">{nf(B[2] * 1e6)} µT</span>
+              <span className="bar-val num">{bText(B[2])}</span>
             </div>
             <p className="bars-caption">Componente B<sub>z</sub> de cada tramo en P (a la derecha sale ⊙, a la izquierda entra ⊗).</p>
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Tramo</th><th>Límites</th><th>B<sub>x</sub> (µT)</th><th>B<sub>y</sub> (µT)</th><th>B<sub>z</sub> (µT)</th></tr></thead>
+              <thead><tr><th>Tramo</th><th>Límites</th><th>B<sub>x</sub> ({tb[0]}T)</th><th>B<sub>y</sub> ({tb[0]}T)</th><th>B<sub>z</sub> ({tb[0]}T)</th></tr></thead>
               <tbody>
                 {parts.map((p, i) => {
                   const el = elements[i];
                   const limits = el.type === 'poly' ? `${p.N} piezas rectas` : el.type === 'seg'
-                    ? (p.onLine ? 'P en la recta' : (() => { const c = segCourse(el, p, probe), f = v => (Number.isFinite(v) ? nf(v * 100, 1) : v > 0 ? '∞' : '−∞'); return `${c.axis}: ${f(c.qlo)} → ${f(c.qhi)} cm`; })())
+                    ? (p.onLine ? 'P en la recta' : (() => { const c = segCourse(el, p, probe), f = v => (Number.isFinite(v) ? lenTxt(v) : v > 0 ? '∞' : '−∞'); return `${c.axis}: ${f(c.qlo)} → ${f(c.qhi)} ${LU.label}`; })())
                     : `|Δφ| = ${nf(Math.abs(el.p2 - el.p1) / DEG, 0)}°`;
                   return (
                     <tr key={el.id} className={el.id === sel ? 'sel' : ''} onClick={() => dispatch({ type: 'select', id: el.id })}>
                       <td>{i + 1} · {KIND[el.type]}</td>
                       <td>{limits}</td>
-                      <td>{nf(p.B[0] * 1e6)}</td><td>{nf(p.B[1] * 1e6)}</td><td>{nf(p.B[2] * 1e6)}</td>
+                      <td>{nf(p.B[0] / tb[1])}</td><td>{nf(p.B[1] / tb[1])}</td><td>{nf(p.B[2] / tb[1])}</td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot><tr><td>Total en P</td><td /><td>{nf(B[0] * 1e6)}</td><td>{nf(B[1] * 1e6)}</td><td>{nf(B[2] * 1e6)}</td></tr></tfoot>
+              <tfoot><tr><td>Total en P</td><td /><td>{nf(B[0] / tb[1])}</td><td>{nf(B[1] / tb[1])}</td><td>{nf(B[2] / tb[1])}</td></tr></tfoot>
             </table>
           </div>
           </div>
           <p className="result-line">B<sub>P</sub> = {vecText(B)} T</p>
-          <p className="foot">Modelo: alambres delgados en el plano z = 0, en el vacío, μ₀ = 4π × 10⁻⁷ T·m/A. Tramos rectos: desde dl se arma el triángulo con P; sen θ = cateto opuesto / hipotenusa, con θ el ángulo entre dl y r̂ (sen(π − θ) = sen θ), y se integra en x o y. Arcos con P en el centro: θ = 90° y B = μ₀I|Δφ|/(4πR), con Δφ en radianes. En otros puntos el arco se integra numéricamente.</p>
+          <p className="foot">Modelo: alambres delgados en el plano z = 0, en el vacío, μ₀ = 4π × 10⁻⁷ T·m/A. Tramos rectos: desde dl se arma el triángulo con P; sen θ = cateto opuesto / hipotenusa, con θ el ángulo entre dl y r̂ (sen(π − θ) = sen θ), y se integra en x o y. Arcos con P en el centro: θ = 90° y B = μ₀I|Δφ|/(4πR), con Δφ en radianes. Con P fuera del centro, r y θ cambian a lo largo del arco y la integral no tiene forma cerrada simple: se muestra su valor numérico.</p>
         </section>
       </div>
     </div>

@@ -95,7 +95,7 @@ export default function GaussEquations({ Q, R, r, dist }) {
         </div>
       )}
       <div className="check good">
-        ✓ En r = R el campo es continuo: E(R) = kQ/R² = {nf(ER, 1)} N/C. Es su valor máximo; no hay carga superficial, por eso no hay salto.
+        ✓ En r = R el campo es continuo: E(R) = kQ/R² = {nf(ER, 1)} N/C. La magnitud |E| es máxima en la superficie; no hay carga superficial, por eso no hay salto.
       </div>
     </section>
   );

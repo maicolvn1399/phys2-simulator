@@ -31,7 +31,7 @@ export const TOOL_INFO = {
 
 const GROUPS = [
   ['Editar', ['pick', 'select', 'erase', 'probe']],
-  ['Alambres', ['seg', 'semi', 'inf', 'arc', 'half', 'circle']],
+  ['Alambres', ['seg', 'arc', 'half', 'circle']],
 ];
 
 export default function Palette({ tool, onTool }) {

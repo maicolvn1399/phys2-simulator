@@ -31,4 +31,6 @@ export function rho(Q, R, r, dist) {
 }
 
 /** Región de la superficie gaussiana (r y R en cm): 'in' dentro, 'out' fuera, 'surface' sobre la superficie. */
-export const region = (r, R) => (Math.abs(r - R) < 0.05 ? 'surface' : r < R ? 'in' : 'out');
+// Solo se considera 'sobre la superficie' cuando r = R (con tolerancia de redondeo, no una banda física).
+const SURFACE_TOL = 1e-9;
+export const region = (r, R) => (Math.abs(r - R) <= SURFACE_TOL * Math.max(1, R) ? 'surface' : r < R ? 'in' : 'out');

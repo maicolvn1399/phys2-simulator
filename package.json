@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify:biot": "node scripts/verify-biot.mjs"
   },
   "dependencies": {
     "framer-motion": "11.11.17",

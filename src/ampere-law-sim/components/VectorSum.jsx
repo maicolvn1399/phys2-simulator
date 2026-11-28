@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { nf, wlabel } from '../../shared/format.js';
+import { nf, wlabel, bText } from '../../shared/format.js';
 
 const SIZE = 300, PAD = 34;
 const spring = { type: 'spring', stiffness: 260, damping: 30 };
@@ -47,7 +47,7 @@ export default function VectorSum({ parts, total }) {
         <circle cx={X(0)} cy={Y(0)} r="4" className="fill-probe" />
       </svg>
       <figcaption>
-        Cada flecha es el aporte <b>B</b><sub>i</sub> de un alambre, puesta a continuación de la anterior. La flecha dorada es la resultante en P: |<b>B</b>| = {nf(tm)} µT.
+        Cada flecha es el aporte <b>B</b><sub>i</sub> de un alambre, puesta a continuación de la anterior. La flecha dorada es la resultante en P: |<b>B</b>| = {bText(tm * 1e-6)}.
       </figcaption>
     </figure>
   );

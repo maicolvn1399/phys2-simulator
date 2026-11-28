@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Er, qEnc } from './physics.js';
+import { Er, qEnc, region } from './physics.js';
 import { nf, sciText } from '../shared/format.js';
 
 const HALF = 2.25;          // la ventana muestra ±2,25 R (la superficie gaussiana llega hasta 2 R)
@@ -184,7 +184,7 @@ export default function GaussCanvas(props) {
         tag(`r = ${nf(r, 1)} cm`, CX + Math.cos(ar) * rp * 0.5 + 6, CY - Math.sin(ar) * rp * 0.5 + 16, T, T.loop);
         ctx.fillStyle = T.fg; ctx.beginPath(); ctx.arc(CX, CY, 3, 0, Math.PI * 2); ctx.fill();
 
-        const reg = Math.abs(r - R) < 0.05 ? 'r = R · sobre la superficie' : r < R ? 'r < R · dentro de la esfera' : 'r > R · fuera de la esfera';
+        const reg = { surface: 'r = R · sobre la superficie', in: 'r < R · dentro de la esfera', out: 'r > R · fuera de la esfera' }[region(r, R)];
         tag(`Q = ${Q > 0 ? '+' : ''}${nf(Q, 1)} nC · ${dist === 'linear' ? 'ρ = ρ₀ r/R' : 'ρ uniforme'}`, 10, 22, T, base);
         tag(reg, 10, 44, T, T.loop);
         tag(`E = ${sciText(E)} N/C ${E === 0 ? '' : E > 0 ? '(sale)' : '(entra)'}`, 10, 66, T, T.fg);

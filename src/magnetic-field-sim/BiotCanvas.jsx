@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { totalField, bzPlane, distToElement, arcPoint, sweepAt, segCourse, segLHS } from './physics.js';
+import { LEN_UNITS, shortNum, majorStep, snapStep, labelStep } from './units.js';
 import { toFrac } from './exact.js';
 
 const HINTS = {
@@ -12,7 +13,7 @@ const HINTS = {
   free: 'presiona y dibuja la curva',
   probe: 'clic para poner P',
 };
-import { nf } from '../shared/format.js';
+import { nf, bText } from '../shared/format.js';
 
 const TAU = Math.PI * 2;
 const deg = r => (r * 180) / Math.PI;
@@ -91,7 +92,7 @@ export default function BiotCanvas(props) {
       const sgn = r.n < 0 ? '−' : '', pn = Math.abs(r.n);
       return r.d === 1 ? `${sgn}${pn === 1 ? '' : pn}a` : `${sgn}${pn === 1 ? '' : pn}a/${r.d}`;
     }
-    const ptTxt = (x, y) => { const X = aTxt(x), Y = aTxt(y); return X !== null && Y !== null ? `(${X}; ${Y})` : `(${cm(x)}; ${cm(y)}) cm`; };
+    const ptTxt = (x, y) => { const X = aTxt(x), Y = aTxt(y); return X !== null && Y !== null ? `(${X}; ${Y})` : `(${cm(x)}; ${cm(y)}) ${LU().label}`; };
     /** Nombres del triángulo en términos de a (como en el examen): c.o. = a, c.a. = |a/2 − y|, hip. = √(a² + (a/2 − y)²). */
     function segNames(e) {
       const pr = P.current.probe, A = P.current.aLen || 1;
@@ -131,7 +132,8 @@ export default function BiotCanvas(props) {
       if (out) { ctx.beginPath(); ctx.arc(x, y, Math.max(1.4, r * 0.32), 0, TAU); ctx.fill(); }
       else { const k = r * 0.62; ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke(); }
     }
-    const cm = v => nf(v * 100, 1);
+    const LU = () => LEN_UNITS[P.current.lenUnit || 'cm'];
+    const cm = v => nf(v * LU().f, LU().d);   // longitud en la unidad elegida (mm, cm o m)
     const layers0 = () => P.current.layers;
     const far = () => s.half * 12;
     /** Ramer–Douglas–Peucker: reduce los puntos del trazo a mano conservando la forma. */
@@ -221,7 +223,7 @@ export default function BiotCanvas(props) {
     }
 
     /* ---------- ajuste a la cuadrícula y a puntos existentes ---------- */
-    const gridStep = () => (s.half > 0.3 ? 0.01 : 0.005);
+    const gridStep = () => snapStep(P.current.view);
     function snapPt(x, y, skipId) {
       const { elements, probe } = P.current;
       const cands = [[probe.x, probe.y]];
@@ -311,6 +313,9 @@ export default function BiotCanvas(props) {
         const [x, y] = toW(px, py);
         pts.push([px, py, elements.length ? bzPlane(elements, x, y, I) : 0]);
       }
+      // referencia para la opacidad: log|B| del percentil 85 del mapa
+      const logs = pts.map(q => Math.log10(Math.abs(q[2]))).filter(Number.isFinite).sort((x, y) => x - y);
+      pts.hi = logs.length ? logs[Math.floor(0.85 * (logs.length - 1))] : 0;
       s.map = pts; s.mapKey = key;
       return pts;
     }
@@ -332,8 +337,8 @@ export default function BiotCanvas(props) {
       ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
 
       // cuadrícula
-      const minor = s.S * 0.01 >= 7 ? 0.01 : 0.05, major = s.half > 0.3 ? 0.1 : 0.05;
-      const lab = s.half <= 0.1 ? 0.02 : s.half <= 0.2 ? 0.05 : 0.1;
+      const major = majorStep(s.half), minor = s.S * major / 5 >= 7 ? major / 5 : major;
+      const lab = labelStep(s.half);
       const nMax = Math.ceil((W / s.S) / minor) + 2;
       for (let i = -nMax; i <= nMax; i++) {
         const v = i * minor, [px] = toS(v, 0), [, py] = toS(0, v);
@@ -346,17 +351,19 @@ export default function BiotCanvas(props) {
       ctx.fillStyle = T.muted; ctx.font = '10.5px "JetBrains Mono", monospace';
       for (let i = -60; i <= 60; i++) {
         const v = i * lab; if (!i) continue;
-        const [px] = toS(v, 0), [, py] = toS(0, v), t = String(Math.round(v * 100));
+        const [px] = toS(v, 0), [, py] = toS(0, v), t = shortNum(v * LU().f);
         if (px > 14 && px < W - 14) { ctx.textAlign = 'center'; ctx.fillText(t, px, s.CY + 14); }
         if (py > 14 && py < H - 10) { ctx.textAlign = 'right'; ctx.fillText(t, s.CX - 5, py + 4); }
       }
-      ctx.textAlign = 'left'; ctx.fillText('x (cm)', W - 48, s.CY - 6); ctx.fillText('y (cm)', s.CX + 6, 14);
+      ctx.textAlign = 'left'; ctx.fillText(`x (${LU().label})`, W - 48, s.CY - 6); ctx.fillText(`y (${LU().label})`, s.CX + 6, 14);
 
       // mapa de B en el plano: ⊙ sale, ⊗ entra; opacidad según log|B|
       if (layers.map && elements.length) {
-        for (const [px, py, bz] of fieldMap()) {
-          if (!Number.isFinite(bz) || Math.abs(bz) < 1e-9) continue;
-          const a = Math.max(0, Math.min(1, (Math.log10(Math.abs(bz)) + 6.6) / 2.4));
+        // la opacidad va con log|B| relativo al mapa (así funciona igual en mm, cm o m y con cualquier I)
+        const fm = fieldMap(), hi = fm.hi;
+        for (const [px, py, bz] of fm) {
+          if (!Number.isFinite(bz) || bz === 0) continue;
+          const a = Math.max(0, Math.min(1, (Math.log10(Math.abs(bz)) - hi + 2.4) / 2.4));
           if (a < 0.04) continue;
           ctx.globalAlpha = 0.12 + 0.6 * a;
           sym(px, py, 2.6 + 2.6 * a, bz > 0, bz > 0 ? T.out : T.in, 1.2);
@@ -430,7 +437,7 @@ export default function BiotCanvas(props) {
           for (const q of [e.pts[0], e.pts[e.pts.length - 1]]) { const [px, py] = toS(...q); ctx.fillStyle = T.fg; ctx.beginPath(); ctx.arc(px, py, 3.6, 0, TAU); ctx.fill(); }
         } else {
           for (const ph of [e.p1, e.p2]) { const [px, py] = toS(...arcPoint(e, ph)); ctx.fillStyle = T.fg; ctx.beginPath(); ctx.arc(px, py, 3.6, 0, TAU); ctx.fill(); }
-          if (isSel && Math.hypot(e.cx - probe.x, e.cy - probe.y) > 0.004) tag(symMode() ? 'C' : `C (${cm(e.cx)}; ${cm(e.cy)})`, toS(e.cx, e.cy)[0] + 8, toS(e.cx, e.cy)[1] + 18, T, T.fg);
+          if (isSel && Math.hypot(e.cx - probe.x, e.cy - probe.y) > 0.04 * s.half) tag(symMode() ? 'C' : `C (${cm(e.cx)}; ${cm(e.cy)})`, toS(e.cx, e.cy)[0] + 8, toS(e.cx, e.cy)[1] + 18, T, T.fg);
         }
       });
 
@@ -482,7 +489,7 @@ export default function BiotCanvas(props) {
             const thDeg = Math.acos(Math.max(-1, Math.min(1, (sw.dir[0] * rx - sw.dir[1] * ry) / rl))) * 180 / Math.PI;
             const box = symP && nmT && nmT.CO
               ? [[`cateto opuesto (c.o.) ${nmT.CO}`, T.probe], [`cateto adyacente (c.a.) ${nmT.CA}`, T.probe], [`hipotenusa (hip.) = |r| ${nmT.H.replace(/^= /, '= ')}`, T.loop]]
-              : [[`cateto opuesto (c.o.) = ${cm(coL)} cm`, T.probe], [`cateto adyacente (c.a.) = ${cm(caL)} cm`, T.probe], [`hipotenusa (hip.) = |r| = ${cm(Math.hypot(caL, coL))} cm`, T.loop]];
+              : [[`cateto opuesto (c.o.) = ${cm(coL)} ${LU().label}`, T.probe], [`cateto adyacente (c.a.) = ${cm(caL)} ${LU().label}`, T.probe], [`hipotenusa (hip.) = |r| = ${cm(Math.hypot(caL, coL))} ${LU().label}`, T.loop]];
             box.push([symP ? 'sen θ = c.o. / hip.' : `sen θ = c.o. / hip. = ${nf(coL / Math.hypot(caL, coL), 3)}`, T.fg]);
             if (thDeg > 90.05) box.push([symP ? 'θ > 90°: en el triángulo va π − θ, y sen(π − θ) = sen θ' : `θ = ${nf(thDeg, 1)}° > 90°: en el triángulo va 180° − θ = ${nf(180 - thDeg, 1)}°`, T.fg]);
             box.forEach(([t, c], k2) => tag(t, 10, 22 + k2 * 19, T, c));
@@ -533,7 +540,7 @@ export default function BiotCanvas(props) {
           ctx.font = '11.5px "JetBrains Mono", monospace'; ctx.fillStyle = T.fg;
           const lhs = selEl.type === 'seg' ? segLHS(selEl, selPart, probe) : null, segAx = lhs ? (lhs.axis === 'y' ? 'y' : 'x') : null;
           const qNow = lhs ? (sw.pos[0] - lhs.O[0]) * lhs.l[0] + (sw.pos[1] - lhs.O[1]) * lhs.l[1] : 0;
-          const lim = selEl.type === 'seg' ? `${segAx} = ${symMode() ? (aTxt(segAx === 'x' ? sw.pos[0] : sw.pos[1]) ?? cm(segAx === 'x' ? sw.pos[0] : sw.pos[1])) : cm(segAx === 'x' ? sw.pos[0] : sw.pos[1]) + ' cm'}` : selEl.type === 'poly' ? `la pieza ${sw.piece}` : `φ = ${nf(((deg(sw.phi) % 360) + 360) % 360, 1)}°`;
+          const lim = selEl.type === 'seg' ? `${segAx} = ${symMode() ? (aTxt(segAx === 'x' ? sw.pos[0] : sw.pos[1]) ?? cm(segAx === 'x' ? sw.pos[0] : sw.pos[1])) : cm(segAx === 'x' ? sw.pos[0] : sw.pos[1]) + ' ' + LU().label}` : selEl.type === 'poly' ? `la pieza ${sw.piece}` : `φ = ${nf(((deg(sw.phi) % 360) + 360) % 360, 1)}°`;
           const limS = selEl.type === 'seg' ? `hasta ${segAx}` : selEl.type === 'poly' ? `hasta la pieza ${sw.piece}` : 'de φ_a hasta φ';
           tag(`∫ tramo ${selIdx + 1} ${symMode() ? limS : 'hasta ' + lim}: ${nf(Math.max(-999, Math.min(999, sw.frac * 100)), 0)} %`, bx0 - 5, by0 - 14, T, T.fg);
           ctx.fillStyle = T.surface2; ctx.fillRect(bx0, by0 - 6, bw, 7);
@@ -555,9 +562,9 @@ export default function BiotCanvas(props) {
       ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.font = '600 13px "IBM Plex Sans Condensed", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText('P', ppx + 8, ppy - 8);
       const zTxt = Math.abs(probe.z) > 1e-9 ? `; ${cm(probe.z)}` : '';
-      tag(symMode() ? `P ${ptTxt(probe.x, probe.y)}` : `(${cm(probe.x)}; ${cm(probe.y)}${zTxt}) cm`, ppx + 26, ppy + 6, T, T.fg);
+      tag(symMode() ? `P ${ptTxt(probe.x, probe.y)}` : `(${cm(probe.x)}; ${cm(probe.y)}${zTxt}) ${LU().label}`, ppx + 26, ppy + 6, T, T.fg);
       const dirTxt = Math.abs(probe.z) < 1e-9 ? (bz > 1e-12 ? ' ⊙' : bz < -1e-12 ? ' ⊗' : '') : '';
-      tag(parts.some(p => p.singular) ? 'P sobre un alambre' : `|B| = ${nf(mag * 1e6)} µT${dirTxt}`, ppx + 26, ppy + 24, T, T.probe);
+      tag(parts.some(p => p.singular) ? 'P sobre un alambre' : `|B| = ${bText(mag)}${dirTxt}`, ppx + 26, ppy + 24, T, T.probe);
 
       // vista previa del dibujo
       if (s.draft) drawDraft(T);
@@ -573,7 +580,7 @@ export default function BiotCanvas(props) {
       if (s.hover && !s.drag) {
         const [hx, hy] = s.hover, [wx, wy] = toW(hx, hy);
         const b = elements.length ? bzPlane(elements, wx, wy, I) : 0;
-        const txt = `(${cm(wx)}; ${cm(wy)}) cm` + (Number.isFinite(b) && elements.length ? `  Bz = ${nf(b * 1e6)} µT` : '');
+        const txt = `(${cm(wx)}; ${cm(wy)}) ${LU().label}` + (Number.isFinite(b) && elements.length ? `  Bz = ${bText(b)}` : '');
         tag(txt, W - 8, 22, T, T.muted, 'right');
       }
       raf = requestAnimationFrame(frame);
@@ -591,7 +598,7 @@ export default function BiotCanvas(props) {
         for (const q of e.pts) { const [x, y] = toS(...q); ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TAU); ctx.fill(); }
         ctx.globalAlpha = 1;
         const [lx, ly] = toS(...e.pts[e.pts.length - 1]);
-        tag(`${part.N} tramos rectos · L = ${cm(part.L)} cm`, lx + 10, ly + 18, T, T.loop);
+        tag(`${part.N} tramos rectos · L = ${cm(part.L)} ${LU().label}`, lx + 10, ly + 18, T, T.loop);
         return;
       }
       ctx.lineWidth = 1.3;
@@ -611,7 +618,7 @@ export default function BiotCanvas(props) {
         if (nl > 14) {
           const ux = nx / nl, uy = ny / nl, k = 8;
           ctx.beginPath(); ctx.moveTo(fx - ux * k, fy - uy * k); ctx.lineTo(fx - ux * k + lx * k, fy - uy * k - ly * k); ctx.lineTo(fx + lx * k, fy - ly * k); ctx.stroke();
-          if (!layers0().sweep) tag(symMode() ? `cateto opuesto ${segNames(e).CO}` : `cateto opuesto = ${cm(part.d)} cm`, (ppx + fx) / 2 + 8, (ppy + fy) / 2, T, T.loop);
+          if (!layers0().sweep) tag(symMode() ? `cateto opuesto ${segNames(e).CO}` : `cateto opuesto = ${cm(part.d)} ${LU().label}`, (ppx + fx) / 2 + 8, (ppy + fy) / 2, T, T.loop);
           ctx.fillStyle = T.loop; ctx.beginPath(); ctx.arc(fx, fy, 3, 0, TAU); ctx.fill();
         }
         // en cada extremo: r hacia P y el ángulo θ (positivo) entre dl (sentido de la corriente) y r̂
@@ -638,7 +645,7 @@ export default function BiotCanvas(props) {
           arrow(ex - tx * 7, ey - ty * 7, tx, ty, 6, T.probe, 1.6, 4); }
         tag(symMode() ? `|Δφ| = φ_b − φ_a (${e.p2 > e.p1 ? 'antihorario' : 'horario'})` : `|Δφ| = ${nf(Math.abs(deg(e.p2 - e.p1)), 1)}° = ${nf(Math.abs(e.p2 - e.p1), 3)} rad (${e.p2 > e.p1 ? 'antihorario' : 'horario'})`, cx + Math.cos(pm) * (Rp + 44), cy - Math.sin(pm) * (Rp + 44) + 4, T, T.probe, Math.cos(pm) < -0.3 ? 'right' : Math.cos(pm) > 0.3 ? 'left' : 'center');
         const [sx, sy] = toS(...arcPoint(e, e.p1));
-        tag(symMode() ? 'R' : `R = ${cm(e.R)} cm`, (cx + sx) / 2 + 6, (cy + sy) / 2 - 6, T, T.muted);
+        tag(symMode() ? 'R' : `R = ${cm(e.R)} ${LU().label}`, (cx + sx) / 2 + 6, (cy + sy) / 2 - 6, T, T.muted);
         tag(symMode() ? `inicio: φ_${e.p1 < e.p2 ? 'a' : 'b'}` : `inicio ${nf(((deg(e.p1) % 360) + 360) % 360, 1)}°`, sx + Math.cos(e.p1) * 16, sy - Math.sin(e.p1) * 16 + 4, T, T.muted, Math.cos(e.p1) < -0.3 ? 'right' : Math.cos(e.p1) > 0.3 ? 'left' : 'center');
         const [ex2, ey2] = toS(...arcPoint(e, e.p2));
         tag(symMode() ? `final: φ_${e.p1 < e.p2 ? 'b' : 'a'}` : `final ${nf(((deg(e.p2) % 360) + 360) % 360, 1)}°`, ex2 + Math.cos(e.p2) * 16, ey2 - Math.sin(e.p2) * 16 + 4, T, T.muted, Math.cos(e.p2) < -0.3 ? 'right' : Math.cos(e.p2) > 0.3 ? 'left' : 'center');
@@ -668,7 +675,7 @@ export default function BiotCanvas(props) {
         }
         const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
         if (L > 1e-6) arrow((ax + bx) / 2, (ay + by) / 2, (bx - ax) / Math.hypot(bx - ax, by - ay), (by - ay) / Math.hypot(bx - ax, by - ay), 10, T.loop, 2.4, 5);
-        tag(`L = ${cm(L)} cm · ${nf(deg(Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0])), 1)}°`, bx + 10, by - 10, T, T.loop);
+        tag(`L = ${cm(L)} ${LU().label} · ${nf(deg(Math.atan2(d.b[1] - d.a[1], d.b[0] - d.a[0])), 1)}°`, bx + 10, by - 10, T, T.loop);
         if (s.alignP) {
           const [px2, py2] = toS(P.current.probe.x, P.current.probe.y);
           ctx.setLineDash([4, 4]); ctx.strokeStyle = T.probe; ctx.lineWidth = 1.5;
@@ -685,12 +692,12 @@ export default function BiotCanvas(props) {
         if (d.sweep) {
           ctx.lineWidth = 3.4;
           ctx.beginPath(); ctx.arc(cx, cy, Rp, -d.p1, -(d.p1 + d.sweep), true); ctx.stroke();
-          tag(`R = ${cm(d.R)} cm · ${d.sweep > 6 ? 'espira completa' : 'semicírculo desde ' + nf(deg(d.p1), 0) + '°'}`, sx + 10, sy - 10, T, T.loop);
+          tag(`R = ${cm(d.R)} ${LU().label} · ${d.sweep > 6 ? 'espira completa' : 'semicírculo desde ' + nf(deg(d.p1), 0) + '°'}`, sx + 10, sy - 10, T, T.loop);
         } else if (d.stage === 2) {
           ctx.lineWidth = 3.4;
           ctx.beginPath(); ctx.arc(cx, cy, Rp, -d.p1, -d.p2, d.p2 > d.p1); ctx.stroke();
           tag(`|Δφ| = ${nf(Math.abs(deg(d.p2 - d.p1)), 1)}° ${d.p2 >= d.p1 ? 'antihorario' : 'horario'}  (clic para terminar)`, sx + 10, sy - 10, T, T.loop);
-        } else tag(`R = ${cm(d.R)} cm · inicio ${nf(((deg(d.p1) % 360) + 360) % 360, 1)}°`, sx + 10, sy - 10, T, T.loop);
+        } else tag(`R = ${cm(d.R)} ${LU().label} · inicio ${nf(((deg(d.p1) % 360) + 360) % 360, 1)}°`, sx + 10, sy - 10, T, T.loop);
       }
     }
 
@@ -792,20 +799,20 @@ export default function BiotCanvas(props) {
       const props = P.current, d = s.drag;
       if (d && d.kind === 'drawSeg') {
         const { a, b } = s.draft;
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.004) props.onCreate({ type: 'seg', ax: a[0], ay: a[1], bx: b[0], by: b[1], infA: !!s.draft.infA, infB: !!s.draft.infB });
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.04 * s.half) props.onCreate({ type: 'seg', ax: a[0], ay: a[1], bx: b[0], by: b[1], infA: !!s.draft.infA, infB: !!s.draft.infB });
         s.draft = null;
       }
       if (d && d.kind === 'drawArc') {
         const dr = s.draft;
-        if (dr.R > 0.003 && dr.sweep) { props.onCreate({ type: 'arc', cx: dr.c[0], cy: dr.c[1], R: dr.R, p1: dr.p1, p2: dr.p1 + dr.sweep }); s.draft = null; }
-        else if (dr.R > 0.003) { dr.stage = 2; dr.p2 = dr.p1; dr.lastA = dr.p1; }
+        if (dr.R > 0.03 * s.half && dr.sweep) { props.onCreate({ type: 'arc', cx: dr.c[0], cy: dr.c[1], R: dr.R, p1: dr.p1, p2: dr.p1 + dr.sweep }); s.draft = null; }
+        else if (dr.R > 0.03 * s.half) { dr.stage = 2; dr.p2 = dr.p1; dr.lastA = dr.p1; }
         else s.draft = null;
       }
       if (d && d.kind === 'drawFree') {
         let pts = simplify(s.draft.pts, 1.5 / s.S);
         if (pts.length >= 2) { pts[pts.length - 1] = snapPt(...pts[pts.length - 1]); }
         const L = pts.slice(1).reduce((t, q, k) => t + Math.hypot(q[0] - pts[k][0], q[1] - pts[k][1]), 0);
-        if (pts.length >= 2 && L > 0.005) props.onCreate(pts.length === 2
+        if (pts.length >= 2 && L > 0.05 * s.half) props.onCreate(pts.length === 2
           ? { type: 'seg', ax: pts[0][0], ay: pts[0][1], bx: pts[1][0], by: pts[1][1], infA: false, infB: false }
           : { type: 'poly', pts });
         s.draft = null;

@@ -18,7 +18,7 @@ export const I_PRESETS = {
   },
   barra: {
     name: 'Barra deslizante sobre rieles', mode: 'bar',
-    note: 'Ejemplo del simulador. Fem de movimiento ε = B L v: la barra al moverse aumenta el área y por tanto el flujo.',
+    note: 'Ejemplo del simulador. Fem de movimiento |ε| = B L v (con signo: ε = −B_z L v, con n̂ = +ẑ): la barra al moverse aumenta el área y por tanto el flujo.',
     p: { Bu: 0.6, dirB: 1, L: 30, v: 15, Rc: 3 },
   },
   generador: {

@@ -30,7 +30,8 @@ export function segField(e, P, I) {
   const base = { kind: 'seg', L, l, foot, dv, d, s1, s2, sP };
 
   if (d < EPS) {
-    const inside = s1 < 0 && s2 > 0;
+    // P sobre el alambre (incluidos sus extremos): el filamento ideal es singular ahí
+    const inside = s1 <= EPS && s2 >= -EPS;
     return { ...base, onLine: true, singular: inside, mag: 0, signed: 0, u: [0, 0, 0], B: [0, 0, 0], beta1: 0, beta2: 0 };
   }
   const sin1 = sinB(s1, d), sin2 = sinB(s2, d);
@@ -48,9 +49,9 @@ export function segField(e, P, I) {
  * dl = R dφ φ̂. Con P sobre el eje del arco (misma x, y que C) la integral es cerrada:
  *   r = −R r̂ + z k̂,  dl × r = R dφ (R k̂ + z r̂)
  *   Bz = μ0 I R² Δφ / (4π (R²+z²)^{3/2}),  B∥ = μ0 I R z / (4π (R²+z²)^{3/2}) · (sin φ2 − sin φ1, −(cos φ2 − cos φ1))
- * En otro punto se integra numéricamente (Simpson).
+ * En otro punto se integra numéricamente (Gauss–Legendre con malla graduada, ver gaussArc).
  */
-export function arcField(e, P, I, N = 600) {
+export function arcField(e, P, I) {
   const dphi = e.p2 - e.p1;
   const qx = P.x - e.cx, qy = P.y - e.cy, z = P.z || 0, rho = Math.hypot(qx, qy);
   if (rho < EPS) {
@@ -63,8 +64,8 @@ export function arcField(e, P, I, N = 600) {
   const ang = Math.atan2(qy, qx);
   const onCircle = Math.abs(rho - e.R) < 1e-4 && Math.abs(z) < 1e-4;
   if (onCircle && angleInSweep(ang, e.p1, e.p2)) return { kind: 'arc', centered: false, dphi, B: [0, 0, 0], mag: 0, singular: true };
-  const B = simpsonArc(e, P, I, e.p1, e.p2, N);
-  return { kind: 'arc', centered: false, dphi, B, mag: Math.hypot(...B), singular: false, N };
+  const B = gaussArc(e, P, I, rho, ang, z);
+  return { kind: 'arc', centered: false, dphi, B, mag: Math.hypot(...B), singular: false, N: B.n };
 }
 
 function arcIntegrand(e, P, phi) {
@@ -75,6 +76,54 @@ function arcIntegrand(e, P, phi) {
   const dl = [-e.R * s, e.R * c, 0];
   const v = cross(dl, r), k = 1 / (rr * rr * rr);
   return [v[0] * k, v[1] * k, v[2] * k];
+}
+
+// Gauss–Legendre de 8 puntos en [-1, 1]
+const GLX = [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498, 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
+const GLW = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620, 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+
+/**
+ * Integral del arco con P fuera del centro. El integrando tiene un pico agudo en el ángulo φ* del
+ * arco más cercano a P (ancho angular ≈ d/√(Rρ), d = distancia de P a la circunferencia). Se usa una
+ * malla graduada: paneles que se duplican de tamaño al alejarse de φ*, cada uno con Gauss–Legendre
+ * de 8 puntos. Así el error queda en ~1e-10 aunque P esté a décimas de milímetro del alambre.
+ */
+export function gaussArc(e, P, I, rho, ang, z) {
+  const lo = Math.min(e.p1, e.p2), hi = Math.max(e.p1, e.p2), sgn = e.p2 >= e.p1 ? 1 : -1;
+  // ángulo del arco más cercano a P (dentro del barrido, o el extremo más cercano)
+  let star;
+  if (angleInSweep(ang, lo, hi)) { star = ang; while (star < lo) star += 2 * Math.PI; while (star > hi) star -= 2 * Math.PI; }
+  else {
+    const dEnd = phi => (1 - Math.cos(phi - ang));
+    star = dEnd(lo) <= dEnd(hi) ? lo : hi;
+  }
+  const d = Math.max(Math.hypot(rho - e.R, z), 1e-7);
+  const h0 = Math.min(d / Math.sqrt(e.R * Math.max(rho, 1e-9)), hi - lo) / 2;
+  const cuts = [lo, hi];
+  if (star > lo && star < hi) cuts.push(star);
+  for (const dir of [1, -1]) {
+    for (let w = h0; ; w *= 1.6) { const c = star + dir * w; if (c <= lo || c >= hi) break; cuts.push(c); }
+  }
+  cuts.sort((a, b) => a - b);
+  const acc = [0, 0, 0];
+  let n = 0;
+  for (let k = 0; k < cuts.length - 1; k++) {
+    const a = cuts[k], b = cuts[k + 1], r = (b - a) / 2;
+    if (r <= 0) continue;
+    const sub = Math.max(1, Math.ceil(r / 0.2));   // paneles lejanos: como máximo 0,4 rad
+    const hs = (b - a) / sub;
+    for (let j = 0; j < sub; j++) {
+      const mm = a + (j + 0.5) * hs, rr = hs / 2;
+      for (let g = 0; g < 8; g++) {
+        const f = arcIntegrand(e, P, mm + rr * GLX[g]);
+        acc[0] += GLW[g] * rr * f[0]; acc[1] += GLW[g] * rr * f[1]; acc[2] += GLW[g] * rr * f[2];
+        n++;
+      }
+    }
+  }
+  const B = acc.map(v => K0 * I * v * sgn);
+  B.n = n;
+  return B;
 }
 
 export function simpsonArc(e, P, I, a, b, N = 600) {

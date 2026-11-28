@@ -7,7 +7,8 @@ import CoordInput from './components/CoordInput.jsx';
 import { PRESETS, clone } from './presets.js';
 import { contrib, fieldAt } from './physics/field.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
-import { nf, vecText, wlabel } from '../shared/format.js';
+import { nf, vecText, wlabel, bText, iText, siScale } from '../shared/format.js';
+import CurrentInput from '../shared/CurrentInput.jsx';
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,7 +39,7 @@ function reducer(s, a) {
       }
       return edit({ wires: [...s.wires, { x: best.x, y: best.y, I: 4, s: 1, name }], sel: s.wires.length });
     }
-    case 'delWire': return edit({ wires: s.wires.filter((_, i) => i !== a.i), sel: Math.max(0, Math.min(s.sel, s.wires.length - 2)) });
+    case 'delWire': return edit({ wires: s.wires.filter((_, i) => i !== a.i), sel: s.sel < 0 ? -1 : Math.max(0, Math.min(s.sel, s.wires.length - 2)) });
     default: return s;
   }
 }
@@ -53,17 +54,15 @@ export default function App() {
   const { wires, probe, sel } = st;
   const parts = useMemo(() => wires.map(w => ({ ...contrib(w, probe.x, probe.y), name: w.name, s: w.s })), [wires, probe]);
   const total = useMemo(() => fieldAt(wires, probe.x, probe.y), [wires, probe]);
+  // a menos de 2 mm de un alambre el modelo no aplica: no se muestra un "total" parcial
+  const blockedBy = parts.find(p => p.onWire);
+  const blocked = !!blockedBy;
+  const tb = siScale([total.bx, total.by, ...parts.filter(q => !q.onWire).flatMap(q => [q.bx, q.by, q.mag])]);   // unidad común de la tabla
   const preset = PRESETS[st.presetKey];
   const w = wires[sel];
 
-  let check = null;
-  if (preset.expected) {
-    if (st.dirty) check = { kind: 'neutral', text: 'Configuración modificada: ya no se compara con el enunciado. Elige el escenario otra vez para restablecerla.' };
-    else {
-      const e = preset.expected, err = Math.hypot(total.bx - e.bx, total.by - e.by) / Math.hypot(e.bx, e.by);
-      check = { kind: err < 0.005 ? 'good' : 'warn', text: `${err < 0.005 ? '✓ Coincide con el enunciado' : '⚠ No coincide con el enunciado'}: ${e.text} (diferencia ${nf(err * 100, 2)} %)` };
-    }
-  }
+  // Solo se avisa cuando P cae en la zona excluida de un alambre (ahí no se evalúa el campo).
+  const check = blocked ? { kind: 'warn', text: `P está dentro de la zona excluida (r < 2 mm) del alambre ${wlabel(blockedBy.name)}: el campo total no se evalúa ahí.` } : null;
 
   const onSelect = useCallback(i => dispatch({ type: 'select', i }), []);
   const onWireMove = useCallback((i, x, y) => dispatch({ type: 'setWire', i, patch: { x, y } }), []);
@@ -86,7 +85,7 @@ export default function App() {
               <label><input type="checkbox" id="lyArrows" checked={layers.arrows} onChange={setLayer('arrows')} /> Vectores B</label>
               <label><input type="checkbox" id="lyLines" checked={layers.lines} onChange={setLayer('lines')} /> Líneas de campo</label>
               <label><input type="checkbox" id="lyAmpere" checked={layers.ampere} onChange={setLayer('ampere')} /> Círculo de Ampère</label>
-              <label><input type="checkbox" id="lyParts" checked={layers.parts} onChange={setLayer('parts')} /> Aportes en P</label>
+              <label><input type="checkbox" id="lyParts" checked={layers.parts} onChange={setLayer('parts')} /> Componentes x, y</label>
             </div>
             <div className="layers">
               <div className="mini-seg" role="group" aria-label="Zoom">
@@ -107,8 +106,9 @@ export default function App() {
             <span><span className="sym in">⊗</span> corriente entra (−z)</span>
             <span><i className="key key-field" /> líneas de campo</span>
             <span><i className="key key-loop" /> círculo de Ampère del alambre elegido</span>
-            <span><i className="key key-probe" /> B total en P</span>
-            <span className="muted">Arrastra alambres y P · toca un alambre para invertir su corriente</span>
+            <span><i className="key key-probe" /> B total en P (todos los alambres)</span>
+            <span><i className="key key-loop" style={{ background: 'linear-gradient(90deg, var(--out) 50%, var(--in) 50%)' }} /> aporte del alambre elegido y sus componentes</span>
+            <span className="muted">Arrastra alambres y P · toca un alambre para ver su aporte · toca un espacio vacío para ver solo el total</span>
           </div>
         </div>
 
@@ -134,7 +134,7 @@ export default function App() {
               <CoordInput id="px" label="x" value={probe.x} onCommit={x => dispatch({ type: 'probe', patch: { x } })} />
               <CoordInput id="py" label="y" value={probe.y} onCommit={y => dispatch({ type: 'probe', patch: { y } })} />
             </div>
-            <div className="row"><span>|B| en P</span><b className="num">{nf(Math.hypot(total.bx, total.by) * 1e6)} µT</b></div>
+            <div className="row"><span>|B| en P</span><b className="num">{blocked ? '— (no se evalúa)' : bText(Math.hypot(total.bx, total.by))}</b></div>
           </div>
 
           <div className="panel">
@@ -143,13 +143,17 @@ export default function App() {
               <button type="button" className="btn small" onClick={() => dispatch({ type: 'addWire' })} disabled={wires.length >= 8}>+ Agregar</button>
             </div>
             <motion.div className="chips" layout>
+              <motion.button layout key="__all" type="button" className="chip" aria-pressed={sel < 0}
+                onClick={() => dispatch({ type: 'select', i: -1 })} title="Ver solo el campo total en P, sin el aporte de un alambre">
+                Solo total
+              </motion.button>
               <AnimatePresence initial={false}>
                 {wires.map((wi, i) => (
                   <motion.button layout key={wi.name} type="button" className="chip" aria-pressed={i === sel}
                     initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
                     onClick={() => dispatch({ type: 'select', i })}>
                     <span className={`sym ${wi.s > 0 ? 'out' : 'in'}`}>{wi.s > 0 ? '⊙' : '⊗'}</span>
-                    {wlabel(wi.name)} · {nf(wi.I, 1)} A
+                    {wlabel(wi.name)} · {iText(wi.I)}
                   </motion.button>
                 ))}
               </AnimatePresence>
@@ -166,8 +170,8 @@ export default function App() {
                     <button type="button" aria-pressed={w.s > 0} onClick={() => dispatch({ type: 'setWire', i: sel, patch: { s: 1 } })}><span className="sym out">⊙</span> Sale</button>
                     <button type="button" aria-pressed={w.s < 0} onClick={() => dispatch({ type: 'setWire', i: sel, patch: { s: -1 } })}><span className="sym in">⊗</span> Entra</button>
                   </div>
-                  <label className="row" htmlFor="cur"><span>Corriente</span><output className="num">{nf(w.I, 1)} A</output></label>
-                  <input id="cur" type="range" min="0.5" max="20" step="0.5" value={w.I} onChange={e => dispatch({ type: 'setWire', i: sel, patch: { I: Number(e.target.value) } })} />
+                  <div className="row"><span>Corriente</span><output className="num">{iText(w.I, 2)}</output></div>
+                  <CurrentInput key={sel} id="cur" value={w.I} onChange={v => dispatch({ type: 'setWire', i: sel, patch: { I: v } })} />
                   <button type="button" className="btn danger" onClick={() => dispatch({ type: 'delWire', i: sel })}>Eliminar alambre</button>
                 </motion.div>
               )}
@@ -177,13 +181,15 @@ export default function App() {
       </div>
 
       <div className="results">
-        <EquationPanel wires={wires} probe={probe} parts={parts} total={total} focus={Math.min(sel, wires.length - 1)} onFocus={onSelect} />
+        <EquationPanel wires={wires} probe={probe} parts={parts} total={total} blocked={blocked} focus={Math.min(sel, wires.length - 1)} onFocus={onSelect} />
         <section className="sheet" aria-labelledby="sumTitle">
           <div className="sheet-head"><h2 id="sumTitle">Suma vectorial en P</h2></div>
-          <VectorSum parts={parts.filter(p => !p.onWire)} total={total} />
+          {blocked
+            ? <p className="hint">P está dentro de la zona excluida (r &lt; 2 mm) del alambre {wlabel(blockedBy.name)}. Ahí el modelo de alambre delgado no aplica, así que no se suma un campo total. Mueve P.</p>
+            : <VectorSum parts={parts} total={total} />}
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Alambre</th><th>Posición (cm)</th><th>I (A)</th><th>r (cm)</th><th>|B<sub>i</sub>| (µT)</th><th>B<sub>x</sub> (µT)</th><th>B<sub>y</sub> (µT)</th></tr></thead>
+              <thead><tr><th>Alambre</th><th>Posición (cm)</th><th>I</th><th>r (cm)</th><th>|B<sub>i</sub>| ({tb[0]}T)</th><th>B<sub>x</sub> ({tb[0]}T)</th><th>B<sub>y</sub> ({tb[0]}T)</th></tr></thead>
               <tbody>
                 {wires.map((wi, i) => {
                   const c = parts[i];
@@ -191,19 +197,19 @@ export default function App() {
                     <tr key={wi.name} className={i === sel ? 'sel' : ''} onClick={() => dispatch({ type: 'select', i })}>
                       <td><span className={`sym ${wi.s > 0 ? 'out' : 'in'}`}>{wi.s > 0 ? '⊙' : '⊗'}</span> {wlabel(wi.name)}</td>
                       <td>({nf(wi.x * 100, 1)}; {nf(wi.y * 100, 1)})</td>
-                      <td>{nf(wi.I, 1)}</td>
+                      <td>{iText(wi.I)}</td>
                       <td>{c.onWire ? '—' : nf(c.r * 100, 2)}</td>
-                      <td>{c.onWire ? '—' : nf(c.mag * 1e6)}</td>
-                      <td>{nf(c.bx * 1e6)}</td>
-                      <td>{nf(c.by * 1e6)}</td>
+                      <td>{c.onWire ? '—' : nf(c.mag / tb[1])}</td>
+                      <td>{c.onWire ? '—' : nf(c.bx / tb[1])}</td>
+                      <td>{c.onWire ? '—' : nf(c.by / tb[1])}</td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot><tr><td>Total en P</td><td /><td /><td /><td>{nf(Math.hypot(total.bx, total.by) * 1e6)}</td><td>{nf(total.bx * 1e6)}</td><td>{nf(total.by * 1e6)}</td></tr></tfoot>
+              <tfoot><tr><td>Total en P</td><td /><td /><td />{blocked ? <td colSpan={3}>no se evalúa (zona excluida)</td> : <><td>{nf(Math.hypot(total.bx, total.by) / tb[1])}</td><td>{nf(total.bx / tb[1])}</td><td>{nf(total.by / tb[1])}</td></>}</tr></tfoot>
             </table>
           </div>
-          <p className="result-line">B<sub>P</sub> = {vecText([total.bx, total.by])} T</p>
+          <p className="result-line">{blocked ? 'B en P: no se evalúa (P dentro de la zona excluida de un alambre)' : <>B<sub>P</sub> = {vecText([total.bx, total.by])} T</>}</p>
           <p className="foot">Modelo: alambres rectos e infinitamente largos, paralelos al eje z, en el vacío, con μ₀ = 4π × 10⁻⁷ T·m/A. Para cada alambre, la ley de Ampère sobre un círculo de radio r centrado en él da B = μ₀I ⁄ (2πr), tangente al círculo. En P se suman los aportes de todos los alambres.</p>
         </section>
       </div>

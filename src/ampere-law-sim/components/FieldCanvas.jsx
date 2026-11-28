@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { fieldAt, contrib } from '../physics/field.js';
-import { nf, wlabel } from '../../shared/format.js';
+import { nf, wlabel, bText, iText } from '../../shared/format.js';
 
 const LIM = 0.28;   // límite al arrastrar
 const WIRE_R = 13;  // radio del alambre en pantalla (px)
@@ -137,8 +137,6 @@ export default function FieldCanvas(props) {
           ctx.beginPath(); ctx.arc(wx, wy, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
           ctx.strokeStyle = T.muted; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(ppx, ppy); ctx.stroke();
-          const mx = (wx + ppx) / 2, my = (wy + ppy) / 2;
-          tag(`r(${wlabel(w.name)}) = ${cm(c.r)} cm`, mx + 6, my - 6, T, T.fg);
           // B_i tangente y del mismo tamaño en todo el círculo: varias flechas fijas + una que recorre
           const n = 8, dirSign = w.s; // +1 antihorario (sale), −1 horario (entra)
           for (let j = 0; j <= n; j++) {
@@ -163,34 +161,55 @@ export default function FieldCanvas(props) {
         if (i === sel) { ctx.setLineDash([3, 3]); ctx.strokeStyle = T.fg; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, WIRE_R + 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
         const left = x > s.W - 150;
         ctx.font = '600 13px "IBM Plex Sans Condensed", sans-serif'; ctx.fillStyle = T.fg; ctx.textAlign = left ? 'right' : 'left';
-        ctx.fillText(`${wlabel(wi.name)} · ${nf(wi.I, 1)} A ${wi.s > 0 ? '⊙' : '⊗'}`, left ? x - WIRE_R - 6 : x + WIRE_R + 6, y - 5);
+        ctx.fillText(`${wlabel(wi.name)} · ${iText(wi.I)} ${wi.s > 0 ? '⊙' : '⊗'}`, left ? x - WIRE_R - 6 : x + WIRE_R + 6, y - 5);
         tag(`(${cm(wi.x)}; ${cm(wi.y)})`, left ? x - WIRE_R - 4 : x + WIRE_R + 4, y + 12, T, T.muted, left ? 'right' : 'left');
-      });
-
-      // aportes de cada alambre en P
-      const B = fieldAt(wires, probe.x, probe.y), m = Math.hypot(B.bx, B.by);
-      const scaleRef = Math.max(m, ...wires.map(wi => contrib(wi, probe.x, probe.y).mag)) || 1;
-      if (layers.parts) wires.forEach(wi => {
-        const c = contrib(wi, probe.x, probe.y);
-        if (c.onWire || c.mag < 1e-12) return;
-        ctx.globalAlpha = 0.85;
-        arrow(ppx, ppy, c.bxh, -c.byh, 62 * c.mag / scaleRef, wi.s > 0 ? T.out : T.in, 1.8, 4);
         ctx.globalAlpha = 1;
       });
-      // B total en P
-      if (m > 1e-11) arrow(ppx, ppy, B.bx / m, -B.by / m, 62 * m / scaleRef < 18 ? 18 : 62 * m / scaleRef, T.probe, 3.4, 6);
+
+      // Flechas en P: el B total (de todos los alambres) siempre; si hay un alambre elegido, además su aporte B_i
+      // (como si los demás no existieran) con sus componentes.
+      const B = fieldAt(wires, probe.x, probe.y), m = Math.hypot(B.bx, B.by);
+      const blocked = wires.some(wi => contrib(wi, probe.x, probe.y).onWire);   // P en la zona excluida de un alambre
+      const LEN = 80;   // largo fijo: las flechas muestran dirección; los valores van en las etiquetas
+      const pTags = [[`P = (${cm(probe.x)}; ${cm(probe.y)}) cm`, T.fg], blocked ? ['zona excluida: B total no se evalúa', T.probe] : [`|B| total = ${bText(m)}`, T.probe]];
+      if (!blocked && m > 1e-11) arrow(ppx, ppy, B.bx / m, -B.by / m, LEN, T.probe, 3.4, 6);
+      if (w) {
+        const c = contrib(w, probe.x, probe.y), col = w.s > 0 ? T.out : T.in, nm = wlabel(w.name);
+        if (c.onWire) pTags.push([`zona excluida de ${nm}`, col]);
+        else {
+          const ex = c.bxh * LEN, ey = -c.byh * LEN;   // en pantalla (y hacia abajo)
+          if (layers.parts) {
+            // componentes del aporte: B_x horizontal desde P y B_y vertical hasta la punta de B_i
+            ctx.setLineDash([5, 4]); ctx.globalAlpha = 0.9;
+            if (Math.abs(ex) > 3) arrow(ppx, ppy, Math.sign(ex), 0, Math.abs(ex), col, 1.6, 4);
+            if (Math.abs(ey) > 3) arrow(ppx + ex, ppy, 0, Math.sign(ey), Math.abs(ey), col, 1.6, 4);
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
+          }
+          arrow(ppx, ppy, c.bxh, -c.byh, LEN * 0.85, col, 2.6, 5.5);
+          pTags.push([`${nm} elegido · r = ${cm(c.r)} cm`, col]);
+          pTags.push([`  |B| solo ${nm} = ${bText(c.mag)}`, col]);
+          if (layers.parts) pTags.push([`  Bx = ${bText(c.bx)} · By = ${bText(c.by)}`, col]);
+        }
+      }
       ctx.fillStyle = T.probe; ctx.beginPath(); ctx.arc(ppx, ppy, 7.5, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = T.surface; ctx.lineWidth = 2; ctx.stroke();
       const pl = ppx > s.W - 170;
       ctx.font = '700 14px "IBM Plex Sans Condensed", sans-serif'; ctx.fillStyle = T.fg; ctx.textAlign = pl ? 'right' : 'left';
       ctx.fillText('P', pl ? ppx - 12 : ppx + 12, ppy - 10);
-      tag(`(${cm(probe.x)}; ${cm(probe.y)}) cm`, pl ? ppx - 10 : ppx + 10, ppy + 9, T, T.fg, pl ? 'right' : 'left');
-      tag(`|B| = ${nf(m * 1e6)} µT`, pl ? ppx - 10 : ppx + 10, ppy + 27, T, T.probe, pl ? 'right' : 'left');
+      // datos de P en un recuadro fijo (esquina superior izquierda) para no tapar las flechas
+      {
+        ctx.font = '11.5px "JetBrains Mono", monospace';
+        const bw = Math.max(...pTags.map(([t]) => ctx.measureText(t).width)) + 16, bh = 10 + 17 * pTags.length;
+        ctx.fillStyle = T.surface; ctx.globalAlpha = 0.92; ctx.fillRect(8, 8, bw, bh); ctx.globalAlpha = 1;
+        ctx.strokeStyle = T.line; ctx.lineWidth = 1; ctx.strokeRect(8.5, 8.5, bw, bh);
+        ctx.textAlign = 'left';
+        pTags.forEach(([txt, col], k) => { ctx.fillStyle = col; ctx.fillText(txt, 16, 25 + 17 * k); });
+      }
 
       // lectura bajo el cursor
       if (s.hover && !s.drag) {
         const [hx, hy] = toW(...s.hover), b = fieldAt(wires, hx, hy);
-        const txt = `(${cm(hx)}; ${cm(hy)}) cm · |B| = ${nf(Math.hypot(b.bx, b.by) * 1e6)} µT`;
+        const txt = `(${cm(hx)}; ${cm(hy)}) cm · |B| = ${bText(Math.hypot(b.bx, b.by))}`;
         ctx.font = '12px "JetBrains Mono", monospace';
         const tw = ctx.measureText(txt).width + 14, x0 = Math.min(s.hover[0] + 14, W - tw - 6), y0 = Math.max(s.hover[1] - 30, 6);
         ctx.fillStyle = T.surface; ctx.strokeStyle = T.line; ctx.lineWidth = 1;
@@ -199,7 +218,7 @@ export default function FieldCanvas(props) {
       }
     }
 
-    /* --- puntero: arrastrar alambres y P, tocar un alambre invierte su corriente --- */
+    /* --- puntero: arrastrar alambres y P; tocar un alambre lo selecciona; tocar un espacio vacío muestra el conjunto --- */
     const ptr = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     function hit(px, py) {
       const { wires, probe } = P.current;
@@ -214,7 +233,7 @@ export default function FieldCanvas(props) {
     };
     function down(e) {
       const [px, py] = ptr(e), h = hit(px, py);
-      if (!h) return;
+      if (!h) { P.current.onSelect(-1); return; }   // vista de conjunto: ningún alambre elegido
       s.drag = { ...h, sx: px, sy: py, moved: false };
       if (h.type === 'wire') P.current.onSelect(h.i);
       cv.setPointerCapture(e.pointerId); e.preventDefault();
@@ -231,7 +250,6 @@ export default function FieldCanvas(props) {
       else P.current.onProbeMove(sx, sy);
     }
     function up() {
-      if (s.drag && s.drag.type === 'wire' && !s.drag.moved) P.current.onWireToggle(s.drag.i);
       s.drag = null;
     }
     const leave = () => { s.hover = null; };

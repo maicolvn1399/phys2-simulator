@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { LEN_UNITS } from './units.js';
 import Tex from '../shared/Tex.jsx';
-import { texNum, texSci } from '../shared/format.js';
+import { texNum, texSci, siScale, preTex, iTex, iNumA, bText } from '../shared/format.js';
 import { segCourse, segLHS, polyPieces } from './physics.js';
 import { segExam } from './segExam.js';
 import { frac, F, toFrac, S, aTex, diffTex, aSqTex, ratTex, surdTex } from './exact.js';
@@ -9,11 +10,17 @@ export const ICON = { seg: '╱', arc: '◜', poly: '〰' };
 export const NAME = { seg: 'recto', arc: 'arco de circunferencia', poly: 'curva a mano' };
 const fade = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.2 } };
 const D = r => (r * 180) / Math.PI;
-const cmT = v => texNum(v * 100, 2);
-const uT = v => texNum(v * 1e6, 2);
-const vecCm = (a, d = 2) => `(${a.map(v => texNum(v * 100, d)).join(';\\ ')})`;
+// unidad de longitud elegida (mm, cm o m) para las descripciones; la sustitución numérica siempre va en m (SI)
+let LQ = LEN_UNITS.cm;
+const cmT = v => texNum(v * LQ.f, LQ.d + 1);
+const uL = () => `\\text{${LQ.label}}`;
+// unidad común para B en las ecuaciones (nT, µT, mT…), elegida según los valores de este dibujo
+let BS = ['µ', 1e-6, '\\mu '];
+const uT = v => texNum(v / BS[1], 2);
+const uTex = () => preTex(BS, 'T');
+const vecCm = a => `(${a.map(v => texNum(v * LQ.f, LQ.d + 1)).join(';\\ ')})`;
 const vec = (a, d = 3) => `(${a.map(v => texNum(v, d)).join(';\\ ')})`;
-const lim = v => (v === Infinity ? '+\\infty' : v === -Infinity ? '-\\infty' : `${cmT(v)}\\ \\text{cm}`);
+const lim = v => (v === Infinity ? '+\\infty' : v === -Infinity ? '-\\infty' : `${cmT(v)}\\ ${uL()}`);
 const sgnCls = v => (v > 1e-12 ? 'k-out' : v < -1e-12 ? 'k-in' : 'k-zero');
 const zero = v => Math.abs(v) < 1e-13;
 
@@ -34,9 +41,9 @@ const angTex = r => `${texNum(D(r), 1)}^{\\circ}\\ (${radTex(r)}\\ \\text{rad})`
 function bTex(B) {
   if (zero(B[0]) && zero(B[1])) {
     if (zero(B[2])) return '\\mathbf{0}';
-    return `\\htmlClass{${sgnCls(B[2])}}{${B[2] > 0 ? '+' : ''}${uT(B[2])}\\ \\mu\\text{T}\\ \\hat{\\mathbf{k}}}`;
+    return `\\htmlClass{${sgnCls(B[2])}}{${B[2] > 0 ? '+' : ''}${uT(B[2])}\\ ${uTex()}\\ \\hat{\\mathbf{k}}}`;
   }
-  return `(${uT(B[0])}\\,\\hat{\\mathbf{i}} ${B[1] < 0 ? '' : '+'} ${uT(B[1])}\\,\\hat{\\mathbf{j}} ${B[2] < 0 ? '' : '+'} \\htmlClass{${sgnCls(B[2])}}{${uT(B[2])}}\\,\\hat{\\mathbf{k}})\\ \\mu\\text{T}`;
+  return `(${uT(B[0])}\\,\\hat{\\mathbf{i}} ${B[1] < 0 ? '' : '+'} ${uT(B[1])}\\,\\hat{\\mathbf{j}} ${B[2] < 0 ? '' : '+'} \\htmlClass{${sgnCls(B[2])}}{${uT(B[2])}}\\,\\hat{\\mathbf{k}})\\ ${uTex()}`;
 }
 const dirWord = B => (zero(B[0]) && zero(B[1]) ? (B[2] > 1e-13 ? 'sale del plano (+k̂, ⊙)' : B[2] < -1e-13 ? 'entra al plano (−k̂, ⊗)' : 'se anula') : 'tiene componentes en el plano y en z');
 
@@ -116,11 +123,11 @@ function segLines(n, e, p, P, I, aLen) {
       const numw = F.isZero(wP) ? w : T`${w} ${wP.n < 0 ? '+' : '-'} ${aTex(frac(Math.abs(wP.n), wP.d))}`;
       antiT = T`\frac{${numw}}{${aSqTex(perp)}\sqrt{${Dtex}}}`;
     }
-    const symB = ex.T.size > 1 ? T`\frac{\mu_0 I}{\pi a}\left(${surdTex(ex.T)}\right)` : surdTex(ex.T, T`\mu_0 I`, T`\pi a`);
+    const symB = surdTex(ex.T, T`\mu_0 I`, T`\pi a`);
     const Tval = S.val(ex.T);
     lines = [
       desc,
-      T`P = (x_P;\ y_P) = (${aTex(ex.xP)};\ ${aTex(ex.yP)}),\qquad a = ${cmT(aLen)}\ \text{cm (longitud de referencia)}`,
+      T`P = (x_P;\ y_P) = (${aTex(ex.xP)};\ ${aTex(ex.yP)}),\qquad a = ${cmT(aLen)}\ ${uL()}\ \text{(longitud de referencia)}`,
       T`d\mathbf{l} = ${dlT},\qquad \mathbf{r} = ${rSym} = ${rT}`,
       T`\hat{\mathbf{r}} = \frac{\mathbf{r}}{|\mathbf{r}|},\qquad \text{Triángulo desde } d\mathbf{l}:\ \ \text{cateto opuesto} = ${coT}${caT ? T`,\ \ \text{cateto adyacente} = ${caT}` : ''},\ \ \text{hipotenusa} = |\mathbf{r}| = \sqrt{${Dtex}}`,
       T`\sin\theta = \frac{\text{cateto opuesto}}{\text{hipotenusa}}\qquad (\theta = \text{ángulo entre } d\mathbf{l} \text{ y } \hat{\mathbf{r}};\ \sin(\pi - \theta) = \sin\theta)`,
@@ -129,8 +136,8 @@ function segLines(n, e, p, P, I, aLen) {
       T`\int_{${lo}}^{${hi}}\frac{${dw}}{\left[${Dtex}\right]^{3/2}} = \left[${antiT}\right]_{${lo}}^{${hi}}`,
       T`= ${fT(ex.Fhi)} - \left(${fT(ex.Flo)}\right) = ${fT(ex.J)}`,
       T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_{${n}} = ${symB}\,${k}`)}`,
-      T`\text{Sustitución:}\quad I = ${texNum(I, 1)}\ \text{A},\ \ a = ${mT(aLen)}\ \text{m}`,
-      T`\mathbf{B}_{${n}} = \frac{(4\pi\times 10^{-7})(${texNum(I, 1)})}{\pi\,(${mT(aLen)})}\,(${texNum(Tval, 4)})\,${k}`,
+      T`\text{Sustitución:}\quad I = ${iTex(I)},\ \ a = ${mT(aLen)}\ \text{m}`,
+      T`\mathbf{B}_{${n}} = \frac{(4\pi\times 10^{-7})(${iNumA(I)})}{\pi\,(${mT(aLen)})}\,(${texNum(Tval, 4)})\,${k}`,
       T`\text{Resultado numérico:}\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
     ];
   } else {
@@ -179,7 +186,7 @@ function segLines(n, e, p, P, I, aLen) {
       T`\int_{${lo}}^{${hi}}\frac{${dw}}{\left[${Dtex}\right]^{3/2}} = \left[${antiN}\right]_{${lo}}^{${hi}}`,
       T`= (${texNum(X.Fhi, 2)}) - (${texNum(X.Flo, 2)}) = ${texNum(X.J, 2)}\ \text{m}^{-2}`,
       T`\text{Resultado:}\quad ${box(T`\mathbf{B}_{${n}} = \frac{\mu_0 I}{4\pi}\,${hasZ ? T`\left(${X.K.map(v => texNum(v * X.J, 3)).join(';\\ ')}\right)` : T`(${texNum(X.K[2] * X.J, 3)})\,${k}`}\ \text{m}^{-1}`)}`,
-      T`\text{Sustitución:}\quad I = ${texNum(I, 1)}\ \text{A}\quad\Rightarrow\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
+      T`\text{Sustitución:}\quad I = ${iTex(I)}\quad\Rightarrow\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
     ];
   }
   return { lines };
@@ -199,12 +206,12 @@ function arcLines(n, e, p, P, I, aLen) {
   const lo = Math.min(e.p1, e.p2), hi = Math.max(e.p1, e.p2), ad = hi - lo;
   const L = [
     T`\text{Arco de radio } R \text{ con centro } C,\ \text{de } \phi_a \text{ a } \phi_b\ (\phi_a < \phi_b),\ \text{corriente en sentido ${ccw ? 'antihorario' : 'horario'}}`,
-    T`R:\ \text{radio del arco} = ${cmT(e.R)}\ \text{cm};\qquad \phi:\ \text{ángulo de } d\mathbf{l} \text{ medido desde } +x;\qquad \phi_a,\ \phi_b:\ \text{ángulos de los extremos} = ${texNum(D(lo), 1)}^{\circ},\ ${texNum(D(hi), 1)}^{\circ}`,
+    T`R:\ \text{radio del arco} = ${cmT(e.R)}\ ${uL()};\qquad \phi:\ \text{ángulo de } d\mathbf{l} \text{ medido desde } +x;\qquad \phi_a,\ \phi_b:\ \text{ángulos de los extremos} = ${texNum(D(lo), 1)}^{\circ},\ ${texNum(D(hi), 1)}^{\circ}`,
     T`d\mathbf{l} = ${s}R\,d\phi\,(-\sin\phi\,\hat{\mathbf{i}} + \cos\phi\,\hat{\mathbf{j}}),\qquad |d\mathbf{l}| = R\,d\phi`,
   ];
   if (p.singular) return { lines: L, note: `P está sobre el arco ${n}: r → 0 y la integral diverge. Mueve P.` };
   const degs = v => T`${texNum(D(v), 1)}^{\circ} = ${radTex(v)}\ \text{rad}`;
-  const subst = [T`I = ${texNum(I, 1)}\ \text{A}`, T`R = ${mT(e.R)}\ \text{m}`, T`\phi_a = ${degs(lo)}`, T`\phi_b = ${degs(hi)}`];
+  const subst = [T`I = ${iTex(I)}`, T`R = ${mT(e.R)}\ \text{m}`, T`\phi_a = ${degs(lo)}`, T`\phi_b = ${degs(hi)}`];
   const dphi = T`\phi_b - \phi_a = ${texNum(D(ad), 1)}^{\circ}\cdot\frac{\pi}{180^{\circ}} = ${radTex(ad)}${radTex(ad).includes('pi') ? T` = ${texNum(ad, 4)}` : ''}\ \text{rad}`;
   const rhoA = aLen > 0 ? toFrac(e.R / aLen) : null;
   const dirNum = T`\htmlClass{${ccw ? 'k-out' : 'k-in'}}{${ccw ? '+' : '-'}\hat{\mathbf{k}}}\ \text{(${ccw ? 'sale' : 'entra'})}`;
@@ -218,25 +225,15 @@ function arcLines(n, e, p, P, I, aLen) {
       T`= ${radTex(hi)} - \left(${radTex(lo)}\right) = ${radTex(ad)}\qquad \Rightarrow\qquad B_{${n}} = \frac{\mu_0 I\,(${radTex(ad)})}{4\pi R}`,
       T`\text{Resultado simbólico:}\quad ${box(T`B_{${n}} = ${arcSimple(ad)}${rhoA && !(rhoA.n === 1 && rhoA.d === 1) ? T` = ${symTex({ T: S.rat(frac(0)), U: F.div(frac(Math.round(ad / (Math.PI / 12))), F.mul(frac(48), rhoA)) })}\ \ (R = ${aTex(rhoA)})` : ''},\qquad \hat{\mathbf{B}}_{${n}} = ${ccw ? '+' : '-'}\hat{\mathbf{k}}`)}`,
       T`\text{Sustitución:}\quad ${subst.join(',\\ \\ ')}`,
-      T`${dphi},\qquad B_{${n}} = \frac{(4\pi\times 10^{-7})(${texNum(I, 1)})(${texNum(ad, 4)})}{4\pi\,(${mT(e.R)})}`,
+      T`${dphi},\qquad B_{${n}} = \frac{(4\pi\times 10^{-7})(${iNumA(I)})(${texNum(ad, 4)})}{4\pi\,(${mT(e.R)})}`,
       T`\text{Resultado numérico:}\quad ${box(T`B_{${n}} = ${texSci(Math.abs(p.B[2]))}\ \text{T},\qquad \hat{\mathbf{B}}_{${n}} = ${dirNum}`)}`,
-    );
-  } else if (p.centered) {
-    L.push(
-      T`\text{P sobre el eje del arco, a una altura } z_P:\ \ \mathbf{r} = -R\cos\phi\,\hat{\mathbf{i}} - R\sin\phi\,\hat{\mathbf{j}} + z_P\,\hat{\mathbf{k}},\quad r = \sqrt{R^{2}+z_P^{2}}`,
-      T`\theta = 90^{\circ}\ (d\mathbf{l} \perp \hat{\mathbf{r}}) \;\Rightarrow\; |d\mathbf{l}\times\hat{\mathbf{r}}| = R\,d\phi;\qquad d\mathbf{l}\times\hat{\mathbf{r}} = \frac{${s}R\,d\phi}{r}\begin{vmatrix}\hat{\mathbf{i}} & \hat{\mathbf{j}} & \hat{\mathbf{k}}\\ -\sin\phi & \cos\phi & 0\\ -R\cos\phi & -R\sin\phi & z_P\end{vmatrix} = \frac{${s}R\,d\phi}{r}\,(z_P\cos\phi;\ z_P\sin\phi;\ R)`,
-      T`\int_{\phi_1}^{\phi_2}(z_P\cos\phi;\ z_P\sin\phi;\ R)\,d\phi = \Big[(z_P\sin\phi;\ -z_P\cos\phi;\ R\,\phi)\Big]_{\phi_1}^{\phi_2},\qquad \phi_1 = ${radTex(e.p1)},\ \phi_2 = ${radTex(e.p2)}`,
-      T`= \big(z_P(\sin\phi_2-\sin\phi_1);\ -z_P(\cos\phi_2-\cos\phi_1);\ R(\phi_2-\phi_1)\big) = ${vec([P.z * (Math.sin(e.p2) - Math.sin(e.p1)), -P.z * (Math.cos(e.p2) - Math.cos(e.p1)), e.R * (e.p2 - e.p1)], 4)}\ \text{m}`,
-      T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_{${n}} = \frac{${s}\mu_0 I R}{4\pi\,(R^{2}+z_P^{2})^{3/2}}\big(z_P(\sin\phi_2-\sin\phi_1);\ -z_P(\cos\phi_2-\cos\phi_1);\ R\,(\phi_2 - \phi_1)\big)`)}\quad (\phi_1 \text{ y } \phi_2 \text{ en el sentido de la corriente})`,
-      T`\text{Sustitución:}\quad ${[...subst, T`z_P = ${mT(P.z)}\ \text{m}`].join(',\\ \\ ')}`,
-      T`\text{Resultado numérico:}\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
     );
   } else {
     L.push(
       T`\mathbf{r} = \mathbf{P} - (\text{punto del arco});\ \ \text{como P no está en el centro, } r \text{ y } \theta \text{ cambian con } \phi`,
       T`\mathbf{B}_{${n}} = \frac{\mu_0 I}{4\pi}\int_{\phi_a}^{\phi_b}\frac{d\mathbf{l}\times\hat{\mathbf{r}}}{r^{2}}\qquad \text{(sin forma cerrada simple)}`,
-      T`\text{Sustitución:}\quad ${[...subst, T`\mathbf{P} = ${vec([P.x, P.y, P.z], 4)}\ \text{m}`].join(',\\ \\ ')}`,
-      T`\text{Resultado numérico (Simpson, } N = ${p.N}\text{):}\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
+      T`\text{Sustitución:}\quad ${[...subst, T`\mathbf{P} = (${mT(P.x)};\ ${mT(P.y)})\ \text{m}`].join(',\\ \\ ')}`,
+      T`\text{Resultado numérico:}\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
     );
   }
   return { lines: L };
@@ -244,8 +241,8 @@ function arcLines(n, e, p, P, I, aLen) {
 
 function polyLines(n, e, p, P) {
   const L = [
-    T`\text{Curva dibujada a mano: } N = ${p.N}\ \text{tramos rectos } \mathbf{Q}_k \to \mathbf{Q}_{k+1},\quad \text{longitud} = ${cmT(p.L)}\ \text{cm}`,
-    T`\text{inicio } \mathbf{Q}_1 = ${vecCm(e.pts[0])}\ \text{cm},\qquad \text{final } \mathbf{Q}_{${p.N + 1}} = ${vecCm(e.pts[e.pts.length - 1])}\ \text{cm}`,
+    T`\text{Curva dibujada a mano: } N = ${p.N}\ \text{tramos rectos } \mathbf{Q}_k \to \mathbf{Q}_{k+1},\quad \text{longitud} = ${cmT(p.L)}\ ${uL()}`,
+    T`\text{inicio } \mathbf{Q}_1 = ${vecCm(e.pts[0])}\ ${uL()},\qquad \text{final } \mathbf{Q}_{${p.N + 1}} = ${vecCm(e.pts[e.pts.length - 1])}\ ${uL()}`,
   ];
   if (p.singular) return { lines: L, note: `P está sobre la curva ${n}: r → 0 y la integral diverge. Mueve P.` };
   const terms = p.pieces.map((q, k) => T`\htmlClass{${sgnCls(q.B[2])}}{(${uT(q.B[2])})_{${k + 1}}}`);
@@ -258,9 +255,9 @@ function polyLines(n, e, p, P) {
   const k0 = p.pieces.findIndex(q => !q.onLine);
   if (k0 >= 0) {
     const q0 = p.pieces[k0], pieces = polyPieces(e), c = segCourse(pieces[k0], q0, P);
-    L.push(T`\text{Ejemplo, pieza } ${k0 + 1}:\ \text{cateto opuesto} = ${cmT(q0.d)}\ \text{cm}\ \Rightarrow\ B = ${texSci(q0.mag)}\ \text{T}`);
+    L.push(T`\text{Ejemplo, pieza } ${k0 + 1}:\ \text{cateto opuesto} = ${cmT(q0.d)}\ ${uL()}\ \Rightarrow\ B = ${texSci(q0.mag)}\ \text{T}`);
   }
-  if (flat) L.push(T`B_{z,${n}} = ${shown.join(' + ')} = ${uT(p.B[2])}\ \mu\text{T}`);
+  if (flat) L.push(T`B_{z,${n}} = ${shown.join(' + ')} = ${uT(p.B[2])}\ ${uTex()}`);
   L.push(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`);
   return { lines: L, note: 'Cada pieza es recta, así que su integral es exacta; la curva dibujada se aproxima con esas piezas.' };
 }
@@ -269,7 +266,7 @@ function polyLines(n, e, p, P) {
  * Aporte de cada tramo en forma simbólica (en el plano): B_z = μ0 I/(π a)·T + μ0 I/a·U.
  * T: suma de radicales (tramos rectos); U: racional (arcos con P en el centro). null si no hay forma exacta.
  */
-function exactOf(e, p, P, aLen) {
+export function exactOf(e, p, P, aLen) {
   if (Math.abs(P.z || 0) > 1e-9 || p.singular) return null;
   if (e.type === 'seg') {
     if (p.onLine) return { T: S.rat(frac(0)), U: frac(0) };
@@ -283,28 +280,35 @@ function exactOf(e, p, P, aLen) {
   }
   return null;
 }
-/** TeX de μ0 I/(π a)·T + μ0 I/a·U. */
-function symTex(x) {
+/**
+ * TeX de μ0 I/(π a)·T + μ0 I/a·U. Con `sub` = { mu, I, a } (TeX ya entre paréntesis) se escriben los
+ * valores numéricos en lugar de μ0, I y a, para la línea de sustitución.
+ */
+function symTex(x, sub) {
+  const mu = sub ? sub.mu : '\\mu_0', iI = sub ? sub.I : 'I', aa = sub ? sub.a : 'a';
+  const muI = `${mu}${sub ? '' : '\\,'}${iI}`, piA = `\\pi${sub ? '' : '\\,'}${aa}`.replace('\\pi\\,a', '\\pi a');
   const parts = [];
-  if (!S.isZero(x.T)) parts.push(x.T.size > 1 ? T`\frac{\mu_0 I}{\pi a}\left(${surdTex(x.T)}\right)` : surdTex(x.T, T`\mu_0 I`, T`\pi a`));
+  if (!S.isZero(x.T)) parts.push(surdTex(x.T, muI, piA));   // la constante va en cada término (sin factorizar)
   if (!F.isZero(x.U)) {
-    const u = x.U, num = Math.abs(u.n) === 1 ? T`\mu_0 I` : T`${Math.abs(u.n)}\,\mu_0 I`;
-    const t = T`\frac{${num}}{${u.d === 1 ? '' : u.d}a}`;
+    const u = x.U, num = Math.abs(u.n) === 1 ? muI : T`${Math.abs(u.n)}\,${muI}`;
+    const t = T`\frac{${num}}{${u.d === 1 ? '' : u.d}${sub ? '\\,' : ''}${aa}}`;
     parts.push(`${u.n < 0 ? '-' : parts.length ? '+' : ''}${t}`);
   }
   if (!parts.length) return '0';
   return parts.map((t, i) => (i > 0 && !t.startsWith('-') && !t.startsWith('+') ? `+${t}` : t)).join(' ');
 }
 
-export default function BiotEquations({ elements, probe, I, parts, B, focus, onFocus, aLen, sumMode = 'sum', onSumMode }) {
+export default function BiotEquations({ elements, probe, I, parts, B, focus, onFocus, aLen, sumMode = 'sum', onSumMode, lenUnit = 'cm' }) {
+  LQ = LEN_UNITS[lenUnit] || LEN_UNITS.cm;
+  BS = siScale([...B, ...parts.flatMap(q => [...q.B, ...(q.pieces || []).flatMap(r => r.B)])]);
   const idx = Math.max(0, elements.findIndex(e => e.id === focus));
   const e = elements[idx], p = parts[idx], n = idx + 1;
   const block = e ? (e.type === 'seg' ? segLines(n, e, p, probe, I, aLen) : e.type === 'poly' ? polyLines(n, e, p, probe) : arcLines(n, e, p, probe, I, aLen)) : null;
   const flat = parts.every(q => zero(q.B[0]) && zero(q.B[1]));
   const term = (v, i) => `\\htmlClass{${sgnCls(v)}}{(${uT(v)})_{${i + 1}}}`;
   const sums = flat
-    ? [`B_{z} = \\sum_i B_{z,i} = ${parts.map((q, i) => term(q.B[2], i)).join(' + ') || '0'} = \\htmlClass{${sgnCls(B[2])}}{${uT(B[2])}}\\ \\mu\\text{T}`]
-    : ['x', 'y', 'z'].map((c, k) => `B_{${c}} = ${parts.map((q, i) => term(q.B[k], i)).join(' + ') || '0'} = ${uT(B[k])}\\ \\mu\\text{T}`);
+    ? [`B_{z} = \\sum_i B_{z,i} = ${parts.map((q, i) => term(q.B[2], i)).join(' + ') || '0'} = \\htmlClass{${sgnCls(B[2])}}{${uT(B[2])}}\\ ${uTex()}`]
+    : ['x', 'y', 'z'].map((c, k) => `B_{${c}} = ${parts.map((q, i) => term(q.B[k], i)).join(' + ') || '0'} = ${uT(B[k])}\\ ${uTex()}`);
   const mag = Math.hypot(...B);
   // superposición simbólica en términos de a
   const ex = elements.map((el, i) => exactOf(el, parts[i], probe, aLen));
@@ -313,13 +317,23 @@ export default function BiotEquations({ elements, probe, I, parts, B, focus, onF
   const indLine = (i) => ex[i] ? T`\mathbf{B}_{${i + 1}} = ${symTex(ex[i]) === '0' ? T`\mathbf{0}` : T`${symTex(ex[i])}\,\hat{\mathbf{k}}`}` : T`\mathbf{B}_{${i + 1}} = ${bTex(parts[i].B)}`;
   const symSum = [];
   if (elements.length) {
-    symSum.push(T`a = ${cmT(aLen)}\ \text{cm (${aSrc >= 0 ? `${elements[aSrc].type === 'arc' ? 'radio' : 'largo'} del tramo ${aSrc + 1}` : 'longitud de referencia'})}`);
+    symSum.push(T`a = ${cmT(aLen)}\ ${uL()}\ \text{(${aSrc >= 0 ? `${elements[aSrc].type === 'arc' ? 'radio' : 'largo'} del tramo ${aSrc + 1}` : 'longitud de referencia'})}`);
     if (sumMode === 'ind') elements.forEach((_, i) => symSum.push(indLine(i)));
     else if (allExact) {
       const tot = ex.reduce((t, x) => ({ T: S.add(t.T, x.T), U: F.add(t.U, x.U) }), { T: S.rat(frac(0)), U: frac(0) });
-      const termsT = ex.map((x, i) => { const t = symTex(x); return t === '0' ? null : `\\left(${t}\\right)`; }).filter(Boolean);
-      symSum.push(T`\mathbf{B}_P = \sum_i \mathbf{B}_i = \left[${termsT.join(' + ') || '0'}\right]\hat{\mathbf{k}}`);
-      symSum.push(T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_P = ${symTex(tot) === '0' ? T`\mathbf{0}` : T`${symTex(tot)}\,\hat{\mathbf{k}}`}`)}`);
+      const termsT = ex.map(x => symTex(x)).filter(t => t !== '0');
+      // varios términos o un término con suma interna: k̂ multiplica a toda la suma → (A + B) k̂
+      const many = t => /\s[+-]/.test(t.slice(1)) || /\\left\(/.test(t);
+      const kOf = t => (t === '0' ? T`\mathbf{0}` : many(t) ? T`\left(${t}\right)\hat{\mathbf{k}}` : T`${t}\,\hat{\mathbf{k}}`);
+      if (termsT.length > 1) symSum.push(T`\mathbf{B}_P = \sum_i \mathbf{B}_i = \left[${termsT.map(t => `\\left(${t}\\right)`).join(' + ')}\right]\hat{\mathbf{k}}`);
+      const st = symTex(tot);
+      symSum.push(T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_P = ${kOf(st)}`)}`);
+      if (st !== '0') {
+        // sustitución: los mismos términos con μ0, I y a reemplazados por sus valores
+        const sv = symTex(tot, { mu: '(4\\pi\\times 10^{-7})', I: `(${iNumA(I)})`, a: `(${mT(aLen)})` });
+        symSum.push(T`\text{Sustitución:}\quad \mu_0 = 4\pi\times 10^{-7}\ \text{T}\cdot\text{m/A},\ \ I = ${iTex(I)},\ \ a = ${mT(aLen)}\ \text{m}`);
+        symSum.push(T`B_P = ${sv} = \htmlClass{${sgnCls(B[2])}}{${uT(B[2])}}\ ${uTex()}`);
+      }
     } else {
       symSum.push(T`\mathbf{B}_P = \sum_i \mathbf{B}_i = ${elements.map((_, i) => T`\mathbf{B}_{${i + 1}}`).join(' + ')}\qquad \text{(no todos los tramos tienen forma simbólica en } a\text{: se suman con números)}`);
     }
@@ -330,7 +344,7 @@ export default function BiotEquations({ elements, probe, I, parts, B, focus, onF
     <section className="sheet equations" aria-labelledby="bsEqTitle">
       <div className="sheet-head">
         <h2 id="bsEqTitle">Biot–Savart en P</h2>
-        <span className="pill">P = ({texPlain(probe.x)}; {texPlain(probe.y)}; {texPlain(probe.z)}) cm</span>
+        <span className="pill">P = ({texPlain(probe.x)}; {texPlain(probe.y)}) {LQ.label}</span>
       </div>
       <div className="eq-step">
         <span className="step-label">Ley de Biot–Savart</span>
@@ -371,7 +385,7 @@ export default function BiotEquations({ elements, probe, I, parts, B, focus, onF
         <div className="eq-lines">
           {symSum.map((t, i) => <Tex key={'s' + i} block tex={t} />)}
           {sums.map((t, i) => <Tex key={i} block tex={t} />)}
-          {!flat && <Tex block tex={`|\\mathbf{B}| = \\sqrt{B_x^{2}+B_y^{2}+B_z^{2}} = ${uT(mag)}\\ \\mu\\text{T}`} />}
+          {!flat && <Tex block tex={`|\\mathbf{B}| = \\sqrt{B_x^{2}+B_y^{2}+B_z^{2}} = ${uT(mag)}\\ ${uTex()}`} />}
         </div>
       </div>
       <div className="eq-step result">
@@ -379,12 +393,12 @@ export default function BiotEquations({ elements, probe, I, parts, B, focus, onF
         {singular
           ? <p className="hint">P está sobre un alambre: el campo no está definido ahí.</p>
           : <>
-              <Tex block tex={`\\mathbf{B}_P = ${flat ? (zero(B[2]) ? '\\mathbf{0}' : `${texSci(B[2])}\\ \\text{T}\\ \\hat{\\mathbf{k}}`) : `(${texSci(B[0])}\\,\\hat{\\mathbf{i}} + (${texSci(B[1])})\\,\\hat{\\mathbf{j}} + (${texSci(B[2])})\\,\\hat{\\mathbf{k}})\\ \\text{T}`}`} />
-              <p className="hint">|B| = {(mag * 1e6).toLocaleString('es-CR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} µT; {dirWord(B)}.</p>
+              <Tex block tex={`\\mathbf{B}_P = ${flat ? (zero(B[2]) ? '\\mathbf{0}' : `${texSci(B[2], 3)}\\ \\text{T}\\ \\hat{\\mathbf{k}}`) : `(${texSci(B[0], 3)}\\,\\hat{\\mathbf{i}} + (${texSci(B[1], 3)})\\,\\hat{\\mathbf{j}} + (${texSci(B[2], 3)})\\,\\hat{\\mathbf{k}})\\ \\text{T}`}`} />
+              <p className="hint">|B| = {bText(mag)}; {dirWord(B)}.</p>
             </>}
       </div>
     </section>
   );
 }
 
-function texPlain(v) { return (Math.round(v * 1000) / 10).toLocaleString('es-CR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−'); }
+function texPlain(v) { return (v * LQ.f).toLocaleString('es-CR', { minimumFractionDigits: LQ.d, maximumFractionDigits: LQ.d }).replace('-', '−'); }

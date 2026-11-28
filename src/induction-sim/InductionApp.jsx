@@ -53,7 +53,8 @@ export default function InductionApp() {
 
   const tt = Math.min(t, m.T);
   // las ecuaciones y el panel "Ahora" usan el mismo instante, redondeado (menos redibujos por segundo al reproducir) y dentro de [0, T]
-  const tEq = Math.min(m.T, playing ? Math.round(tt * 10) / 10 : Math.round(tt * 100) / 100);
+  // un solo instante para todo: dibujo, gráficas, panel y ecuaciones
+  const tEq = Math.min(m.T, Math.round(tt * 100) / 100);
   const phi = m.phi(tEq), emf = m.emf(tEq), I = emf / p.Rc, ln = lenz(m, tEq);
   const dirTxt = ln.dir === 'none' ? 'sin corriente' : ln.dir === 'ccw' ? (mode === 'rot' ? '↺ + (respecto de n̂)' : '↺ antihoraria') : (mode === 'rot' ? '↻ − (respecto de n̂)' : '↻ horaria');
 
@@ -82,7 +83,7 @@ export default function InductionApp() {
             </div>
           </div>
 
-          <InductionCanvas mode={mode} p={p} t={tt} tokens={tokens} animate={playing} />
+          <InductionCanvas mode={mode} p={p} t={tEq} tokens={tokens} animate={playing} />
 
           <div className="timebar">
             <label className="speed" htmlFor="iTime"><span>t</span>
@@ -163,7 +164,7 @@ export default function InductionApp() {
         <InductionEquations m={m} p={p} t={tEq} />
         <section className="sheet" aria-labelledby="iChTitle">
           <div className="sheet-head"><h2 id="iChTitle">Φ y ε en el tiempo</h2></div>
-          <InductionCharts m={m} t={tt} />
+          <InductionCharts m={m} t={tEq} />
           <p className="foot">Modelo: campo magnético uniforme en el vacío, circuito plano, resistencia R concentrada (se desprecia la autoinductancia). Φ se mide con n̂ = +z; la fem ε = −dΦ/dt es positiva si la corriente inducida es antihoraria. La ventana de tiempo se repite al reproducir.</p>
         </section>
       </div>
