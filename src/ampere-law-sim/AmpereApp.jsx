@@ -4,7 +4,7 @@ import FieldCanvas from './components/FieldCanvas.jsx';
 import EquationPanel from './components/EquationPanel.jsx';
 import VectorSum from './components/VectorSum.jsx';
 import CoordInput from './components/CoordInput.jsx';
-import { PRESETS, clone } from './presets.js';
+import { PRESETS, GROUPS, clone } from './presets.js';
 import { contrib, fieldAt } from './physics/field.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, vecText, wlabel, bText, iText, siScale } from '../shared/format.js';
@@ -87,7 +87,7 @@ export default function App() {
     <div className="wrap">
       <header>
         <div className="eyebrow">Física II · Ley de Ampère y superposición</div>
-        <h1>Laboratorio de campo magnético</h1>
+        <h1>Ley de Ampère</h1>
         <p className="lead">Coloca alambres con corriente y un punto P. Cada alambre aporta un campo que se obtiene con la ley de Ampère; en P esos aportes se suman como vectores. Las ecuaciones de abajo cambian con cada movimiento.</p>
         <Tour id="ampere" steps={TOUR} />
       </header>
@@ -130,7 +130,14 @@ export default function App() {
           <div className="panel">
             <label htmlFor="preset"><h3>Escenario</h3></label>
             <select id="preset" value={st.presetKey} onChange={e => dispatch({ type: 'preset', key: e.target.value })}>
-              {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+              {GROUPS.map(([g, label]) => {
+                const items = Object.entries(PRESETS).filter(([, p]) => p.group === g);
+                return items.length ? (
+                  <optgroup key={g} label={label}>
+                    {items.map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+                  </optgroup>
+                ) : null;
+              })}
             </select>
             <p className="hint">{preset.note}{st.dirty ? ' (modificado)' : ''}</p>
             <AnimatePresence mode="wait">

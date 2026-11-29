@@ -3,7 +3,7 @@ import GaussCanvas from './GaussCanvas.jsx';
 import GaussEquations from './GaussEquations.jsx';
 import GaussCharts from './GaussCharts.jsx';
 import Slider from '../shared/Slider.jsx';
-import { G_PRESETS } from './presets.js';
+import { G_PRESETS, G_GROUPS } from './presets.js';
 import { DISTS, qEnc, Er, flux, region } from './physics.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, sciText } from '../shared/format.js';
@@ -89,7 +89,14 @@ export default function GaussApp() {
           <div className="panel">
             <label htmlFor="gPreset"><h3>Escenario</h3></label>
             <select id="gPreset" value={st.presetKey} onChange={e => dispatch({ type: 'preset', key: e.target.value })}>
-              {Object.entries(G_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+              {G_GROUPS.map(([g, label]) => {
+                const items = Object.entries(G_PRESETS).filter(([, p]) => p.group === g);
+                return items.length ? (
+                  <optgroup key={g} label={label}>
+                    {items.map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}
+                  </optgroup>
+                ) : null;
+              })}
             </select>
             <p className="hint">{preset.note}{st.dirty ? ' (modificado)' : ''}</p>
           </div>
@@ -104,14 +111,16 @@ export default function GaussApp() {
                 <button key={k} type="button" aria-pressed={dist === k} onClick={() => set({ dist: k })} title={d.formula}>{d.name}</button>
               ))}
             </div>
-            <p className="hint">{dist === 'uniform' ? 'ρ = 3Q/(4πR³): la carga está repartida por igual en todo el volumen.' : 'ρ(r) = ρ₀ r/R, con ρ₀ = Q/(πR³): hay más carga cerca de la superficie que cerca del centro.'}</p>
+            <p className="hint">{dist === 'uniform' ? 'ρ = 3Q/(4πR³): la carga está repartida por igual en todo el volumen.'
+              : dist === 'linear' ? 'ρ(r) = ρ₀ r/R, con ρ₀ = Q/(πR³): hay más carga cerca de la superficie que cerca del centro.'
+              : 'ρ(r) = (α/r)·sen(πr/2R), con α = πQ/(16R²): es máxima en el centro y baja hacia la superficie.'}</p>
           </div>
 
           <div className="panel">
             <h3>Superficie gaussiana</h3>
             <Slider id="gr" label="Radio r" value={r} min={0.1} max={2 * R} step={0.1} unit="cm" onChange={v => set({ r: v })} />
             <div className="row"><span>Región</span><b>{reg === 'in' ? 'dentro (r < R)' : reg === 'out' ? 'fuera (r > R)' : 'r = R'}</b></div>
-            <div className="row"><span>q<sub>enc</sub></span><b className="num">{nf(q * 1e9, 3)} nC</b></div>
+            <div className="row"><span>q<sub>enc</sub></span><b className="num">{q === 0 ? '0' : nf(q * 1e9, Math.min(9, Math.max(3, 2 - Math.floor(Math.log10(Math.abs(q * 1e9))))))} nC</b></div>
             <div className="row"><span>Φ = q<sub>enc</sub>/ε₀</span><b className="num">{sciText(Phi)} N·m²/C</b></div>
             <div className="row"><span>E<sub>r</sub></span><b className="num">{sciText(E)} N/C</b></div>
           </div>

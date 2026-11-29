@@ -22,7 +22,7 @@ function makeDots(n) {
 const DOTS = makeDots(300);
 
 /** Corte transversal de la esfera aislante, la superficie gaussiana (r) y el campo E.
- *  Props: Q (nC), R y r (cm), dist ('uniform' | 'linear'), tokens, animate, layers { vec, enc, dots }, onRadius(r en cm). */
+ *  Props: Q (nC), R y r (cm), dist ('uniform' | 'linear' | 'sine'), tokens, animate, layers { vec, enc, dots }, onRadius(r en cm). */
 export default function GaussCanvas(props) {
   const wrapRef = useRef(null), canvasRef = useRef(null);
   const P = useRef(props);
@@ -90,6 +90,11 @@ export default function GaussCanvas(props) {
         const g = ctx.createRadialGradient(CX, CY, 0, CX, CY, Rp);
         g.addColorStop(0, rgba(base, 0.02)); g.addColorStop(1, rgba(base, 0.3));
         ctx.fillStyle = g;
+      } else if (dist === 'sine') {
+        // ρ = (α/r)·sen(πr/2R): máxima en el centro (απ/2R) y baja a α/R en la superficie
+        const g = ctx.createRadialGradient(CX, CY, 0, CX, CY, Rp);
+        g.addColorStop(0, rgba(base, 0.3)); g.addColorStop(1, rgba(base, 0.19));
+        ctx.fillStyle = g;
       } else ctx.fillStyle = rgba(base, 0.14);
       ctx.beginPath(); ctx.arc(CX, CY, Rp, 0, Math.PI * 2); ctx.fill();
 
@@ -105,6 +110,7 @@ export default function GaussCanvas(props) {
         const g = 3.2;
         for (const d of DOTS) {
           if (dist === 'linear' && d.u > d.rr) continue;
+          if (dist === 'sine' && d.u > (d.rr > 0 ? Math.sin((Math.PI / 2) * d.rr) / ((Math.PI / 2) * d.rr) : 1)) continue;
           const x = CX + d.x * Rp * 0.96, y = CY - d.y * Rp * 0.96, inside = Math.hypot(x - CX, y - CY) < rp;
           ctx.globalAlpha = layers.enc ? (inside ? 0.95 : 0.4) : 0.7;
           ctx.beginPath(); ctx.moveTo(x - g, y); ctx.lineTo(x + g, y);
@@ -185,7 +191,7 @@ export default function GaussCanvas(props) {
         ctx.fillStyle = T.fg; ctx.beginPath(); ctx.arc(CX, CY, 3, 0, Math.PI * 2); ctx.fill();
 
         const reg = { surface: 'r = R · sobre la superficie', in: 'r < R · dentro de la esfera', out: 'r > R · fuera de la esfera' }[region(r, R)];
-        tag(`Q = ${Q > 0 ? '+' : ''}${nf(Q, 1)} nC · ${dist === 'linear' ? 'ρ = ρ₀ r/R' : 'ρ uniforme'}`, 10, 22, T, base);
+        tag(`Q = ${Q > 0 ? '+' : ''}${nf(Q, 1)} nC · ${dist === 'linear' ? 'ρ = ρ₀ r/R' : dist === 'sine' ? 'ρ = (α/r)·sen(πr/2R)' : 'ρ uniforme'}`, 10, 22, T, base);
         tag(reg, 10, 44, T, T.loop);
         tag(`E = ${sciText(E)} N/C ${E === 0 ? '' : E > 0 ? '(sale)' : '(entra)'}`, 10, 66, T, T.fg);
       }

@@ -65,17 +65,19 @@ export const PREFIXES = PRE;
 /** Texto con prefijo automático: 0,0409 µT → "40,90 nT". */
 export const siText = (v, unit, d = 2, def = '') => { const [p, f] = siPre(v, def); return `${nf(v / f, d)} ${p}${unit}`; };
 export const bText = (v, d = 2) => siText(v, 'T', d, 'µ');
-export const iText = (I, d = 1) => siText(I, 'A', d, '');
+// 1 decimal cuando alcanza (5,0 A); si el valor tiene centésimas (2,35 A) se muestran 2, para no redondear lo que se ingresó
+const iDec = I => { const [, f] = siPre(I, ''), x = Math.abs(I / f) * 10; return Math.abs(x - Math.round(x)) < 1e-6 ? 1 : 2; };
+export const iText = (I, d = iDec(I)) => siText(I, 'A', d, '');
 /** Unidad en TeX para un prefijo: µ → \mu\text{T}. */
 export const preTex = (p, unit) => (p[0] === 'µ' ? `\\mu\\text{${unit}}` : `\\text{${p[0]}${unit}}`);
 /** Corriente en TeX para sustituir: 5 mA → "5{,}0\ \text{mA} = 5{,}0\times 10^{-3}\ \text{A}". */
-export function iTex(I, d = 1) {
+export function iTex(I, d = iDec(I)) {
   const p = siPre(I, '');
   if (p[0] === '') return `${texNum(I, d)}\\ \\text{A}`;
   return `${texNum(I / p[1], d)}\\ ${preTex(p, 'A')} = ${texSci(I, d)}\\ \\text{A}`;
 }
 /** Corriente en amperes para sustituir dentro de una fórmula: 5 → "5{,}0"; 0,005 → "5{,}0\times 10^{-3}". */
-export const iNumA = (I, d = 1) => (siPre(I, '')[0] === '' ? texNum(I, d) : texSci(I, d));
+export const iNumA = (I, d = iDec(I)) => (siPre(I, '')[0] === '' ? texNum(I, d) : texSci(I, d));
 
 /** Magnitud con prefijo del SI y 3 cifras significativas: 0,001333 A → "1,33 mA", 12000 Ω → "12,0 kΩ".
  *  Con trim = true quita los ceros finales (para valores de componentes: "12 kΩ", "4,5 Ω"). */

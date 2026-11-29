@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { model, RAIL_LEN } from './physics.js';
+import { model, RAIL_LEN, wireSym } from './physics.js';
 import { nf } from '../shared/format.js';
 import { eng } from '../shared/units.js';
 
@@ -113,7 +113,16 @@ export default function InductionCanvas(props) {
       const { W, H } = s, p = P.current.p;
       const sc = Math.min((W - 120) / RAIL_LEN, (H - 150) / 0.5), x0 = (W - RAIL_LEN * sc) / 2 + 14, cy = H / 2 + 8;
       const yt = cy - (m.L * sc) / 2, yb = cy + (m.L * sc) / 2, xb = x0 + m.x(t) * sc, xEnd = x0 + RAIL_LEN * sc;
-      lattice(p.dirB, T.field, 0.18 + 0.4 * Math.min(1, p.Bu / 2));
+      if (m.lin) {
+        // B = C x: nulo en el extremo cerrado y más intenso hacia la derecha
+        const sp = 36, Bend = Math.abs(m.C) * RAIL_LEN;
+        for (let y = sp / 2; y < s.H; y += sp) for (let x = sp / 2; x < s.W; x += sp) {
+          const xm = (x - x0) / sc;
+          if (xm <= 0.02) continue;
+          const f = Math.min(1, xm / RAIL_LEN);
+          bsym(x, y, 3 + 4.5 * f, p.dirB, T.field, (0.1 + 0.5 * f) * Math.min(1, 0.4 + Bend / 2));
+        }
+      } else lattice(p.dirB, T.field, 0.18 + 0.4 * Math.min(1, p.Bu / 2));
       // área del circuito (donde cambia el flujo)
       ctx.fillStyle = rgba(T.loop, 0.1); ctx.fillRect(x0, yt, xb - x0, yb - yt);
       // rieles, extremos y resistencia R
@@ -142,13 +151,14 @@ export default function InductionCanvas(props) {
         tag(`v = ${nf(p.v, 0)} cm/s`, xb + 52, yb + 30, T, T.fg);
       }
       if (mag > 0) {
-        const I = Math.abs(m.emf(t)) / p.Rc, F = I * m.L * p.Bu;
+        const I = Math.abs(m.emf(t)) / p.Rc, F = I * m.L * Math.abs(m.Bat(m.x(t)));
         arrow(xb - 6, cy, -1, 0, 46, T.out, 3, 6.5);
         arrow(xb + 6, cy, 1, 0, 46, T.in, 3, 6.5);
         tag(`F magnética = ${eng(F, 'N')}`, xb - 56, cy - 10, T, T.out, 'right');
         tag(`F externa = ${eng(F, 'N')}`, xb + 58, cy - 10, T, T.in);
       }
-      tag(`B = ${nf(p.Bu, 2)} T ${p.dirB > 0 ? '⊙ (sale)' : '⊗ (entra)'}`, 10, 22, T, T.field);
+      if (m.lin) tag(`B = C x, C = ${nf(p.C, 1)} T/m ${p.dirB > 0 ? '⊙ (sale)' : '⊗ (entra)'} · en la barra: ${nf(Math.abs(m.Bat(m.x(t))), 2)} T`, 10, 22, T, T.field);
+      else tag(`B = ${nf(p.Bu, 2)} T ${p.dirB > 0 ? '⊙ (sale)' : '⊗ (entra)'}`, 10, 22, T, T.field);
     }
 
     /* ---------- modo 3: espira giratoria (generador) ---------- */
@@ -207,6 +217,82 @@ export default function InductionCanvas(props) {
       tag(`B = ${nf(p.Bu, 2)} T · N = ${p.N} · ω = ${nf(p.w, 1)} rad/s`, 10, 22, T, T.field);
     }
 
+    /* ---------- modo 4: cable con corriente variable junto a una espira rectangular ---------- */
+    // Se dibuja en coordenadas del cable: u a lo largo del cable, v perpendicular (hacia la espira).
+    // Horizontal: u → x, v → −y (espira encima). Vertical: u → −y (corriente hacia arriba), v → x (espira a la derecha).
+    function drawWire(m, t, T, mag, dirI) {
+      const { W, H } = s, p = P.current.p, S0 = wireSym(p), vert = S0.vert;
+      const span = p.lw + p.Hw, Lu = vert ? H : W, Lv = vert ? W : H;
+      const S = Math.min((Lu - (vert ? 110 : 170)) / p.aw, (Lv - (vert ? 190 : 130)) / span, 22);   // px por cm
+      // origen: punto del cable frente al centro de la espira
+      const ox = vert ? (W - span * S) / 2 - 10 : W / 2, oy = vert ? H / 2 + 4 : H - 58;
+      const P2 = (u, v) => (vert ? [ox + v, oy - u] : [ox + u, oy - v]);   // (u, v) en px → pantalla
+      const i = m.i(t), k = m.i0 ? Math.abs(i) / m.i0 : 0, si = i >= 0 ? 1 : -1;
+      const sideSign = vert ? -1 : 1;   // signo de B_z del lado de la espira cuando i > 0
+      // campo: lado de la espira y lado opuesto, se debilita como 1/r
+      const sp = 34, rRef = Math.max(18, p.lw * S);
+      if (k > 0.02) {
+        for (let y = sp / 2; y < H; y += sp) for (let x = sp / 2; x < W; x += sp) {
+          const v = vert ? x - ox : oy - y;
+          if (Math.abs(v) < 10) continue;
+          const f = Math.min(1, rRef / Math.abs(v));
+          bsym(x, y, 4 + 3 * f, (v > 0 ? 1 : -1) * sideSign * si, T.field, (0.08 + 0.62 * f) * k);
+        }
+      }
+      // espira: esquinas en orden antihorario en pantalla
+      const ua = (p.aw * S) / 2, v0 = p.lw * S, v1 = span * S;
+      const c = [P2(-ua, v0), P2(ua, v0), P2(ua, v1), P2(-ua, v1)];
+      const xs = c.map(q => q[0]), ys = c.map(q => q[1]);
+      const xl = Math.min(...xs), xr = Math.max(...xs), yt = Math.min(...ys), yb = Math.max(...ys);
+      const loop = [[xl, yb], [xr, yb], [xr, yt], [xl, yt]];
+      ctx.fillStyle = rgba(T.loop, 0.08); ctx.fillRect(xl, yt, xr - xl, yb - yt);
+      ctx.strokeStyle = T.loop; ctx.lineWidth = 3; ctx.strokeRect(xl, yt, xr - xl, yb - yt);
+      if (mag > 0) flow(loop, dirI, s.drift, T.loop, 7, 0.55 + 0.45 * mag);
+      const ccx = (xl + xr) / 2, ccy = (yt + yb) / 2;
+      if (mag > 0) {
+        ctx.fillStyle = T.surface; ctx.beginPath(); ctx.arc(ccx, ccy, 15, 0, Math.PI * 2); ctx.fill();
+        bsym(ccx, ccy, 11, dirI > 0 ? 1 : -1, T.loop, 1);
+        if (yb - yt > 70) tag('B inducido', ccx, ccy + 34, T, T.loop, 'center');
+      }
+      // cable y su corriente
+      ctx.strokeStyle = T.in; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (vert) { ctx.moveTo(ox, 8); ctx.lineTo(ox, H - 8); } else { ctx.moveTo(8, oy); ctx.lineTo(W - 8, oy); }
+      ctx.stroke();
+      const Iname = S0.I;
+      if (k > 0.02) {
+        if (vert) arrow(ox - 14, si > 0 ? H - 40 : 40, 0, -si, 46, T.in, 2.4, 6);
+        else arrow(si > 0 ? 40 : W - 40, oy - 14, si, 0, 46, T.in, 2.4, 6);
+      }
+      const arrowTxt = k > 0.02 ? (vert ? (si > 0 ? '↑' : '↓') : (si > 0 ? '→' : '←')) : '';
+      if (vert) tag(`${Iname}(t) = ${nf(i, 2)} A ${arrowTxt}`, ox - 10, 48, T, T.in, 'right');
+      else tag(`${Iname}(t) = ${nf(i, 2)} A ${arrowTxt}`, 14, oy + 26, T, T.in);
+      // cotas
+      ctx.strokeStyle = T.muted; ctx.lineWidth = 1;
+      const dim = (x1, y1, x2, y2) => {
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / L * 5, ny = (x2 - x1) / L * 5;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+        ctx.moveTo(x1 - nx, y1 - ny); ctx.lineTo(x1 + nx, y1 + ny); ctx.moveTo(x2 - nx, y2 - ny); ctx.lineTo(x2 + nx, y2 + ny); ctx.stroke();
+      };
+      const lab = (sym, v) => `${sym} = ${nf(v, 1)} cm`;
+      if (vert) {
+        const yd = yb + 22, xd = xr + 18;
+        dim(ox, yd, xl, yd); dim(xl, yd, xr, yd); dim(xd, yt, xd, yb);
+        tag(lab(S0.d, p.lw), (ox + xl) / 2, yd + 20, T, T.fg, 'center');
+        tag(lab(S0.w, p.Hw), (xl + xr) / 2, yd - 6, T, T.fg, 'center');
+        tag(lab(S0.len, p.aw), xd + 8, ccy + 4, T, T.fg);
+        tag(`R = ${nf(p.Rc, 1)} Ω`, ccx, yt - 10, T, T.fg, 'center');
+      } else {
+        const ya = yt - 18, xh = xr + 18;
+        dim(xl, ya, xr, ya); dim(xh, yt, xh, yb); dim(xh, yb, xh, oy);
+        tag(lab(S0.len, p.aw), ccx, ya - 6, T, T.fg, 'center');
+        tag(lab(S0.w, p.Hw), xh + 8, ccy + 4, T, T.fg);
+        tag(lab(S0.d, p.lw), xh + 8, (yb + oy) / 2 + 4, T, T.fg);
+        tag(`R = ${nf(p.Rc, 1)} Ω`, xl - 8, ccy + 4, T, T.fg, 'right');
+      }
+      tag(`${Iname}₀ = ${nf(p.i0, 2)} A · ω = ${nf(p.ww, 3)} rad/s`, vert ? ox + 10 : 10, 22, T, T.field);
+    }
+
     function draw() {
       const { tokens: T, t: tp } = P.current;
       const m = getModel(), t = Math.max(0, Math.min(tp, m.T)), { W, H } = s;
@@ -216,6 +302,7 @@ export default function InductionCanvas(props) {
       const dirI = emf > 0 ? 1 : -1, show = tiny ? 0 : Math.max(mag, 0.15);
       if (m.mode === 'field') drawField(m, t, T, show, dirI);
       else if (m.mode === 'bar') drawBar(m, t, T, show, dirI);
+      else if (m.mode === 'wire') drawWire(m, t, T, show, dirI);
       else drawRot(m, t, T, show, dirI);
       tag(`Φ = ${eng(m.phi(t), 'Wb', 2, m.stats.phiAbs)} · ε = ${eng(emf, 'V', 2, m.stats.emfAbs)}`, 10, H - 12, T, T.fg);
     }
@@ -238,7 +325,7 @@ export default function InductionCanvas(props) {
 
   return (
     <div className="stage" ref={wrapRef}>
-      <canvas ref={canvasRef} role="img" aria-label="Escena de inducción electromagnética: campo magnético, espira o barra, corriente inducida y valores de flujo y fem" />
+      <canvas ref={canvasRef} role="img" aria-label="Escena de inducción electromagnética: campo magnético, espira, barra o cable, corriente inducida y valores de flujo y fem" />
     </div>
   );
 }

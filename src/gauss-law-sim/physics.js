@@ -7,13 +7,20 @@ export const K = 1 / (4 * Math.PI * EPS0);     // N·m²/C² ≈ 8,99×10⁹
 export const DISTS = {
   uniform: { name: 'Uniforme', formula: 'ρ = constante' },
   linear: { name: 'Creciente con r', formula: 'ρ = ρ₀ r / R' },
+  sine: { name: 'Senoidal', formula: 'ρ = (α / r) · sen(π r / 2R)' },
 };
 
+/** Fracción de la carga encerrada para ρ = (α/r)·sen(πr/2R): q/Q = sen u − u cos u, con u = πr/(2R). */
+const sineFrac = x => { const u = (Math.PI / 2) * x; return Math.sin(u) - u * Math.cos(u); };
+/** α en función de Q para la densidad senoidal: Q = 16αR²/π ⇒ α = πQ/(16R²) (C/m²). */
+export const alphaOf = (Q, R) => (Math.PI * Q) / (16 * R * R);
+
 /** Carga encerrada por una superficie gaussiana esférica de radio r, concéntrica con la esfera (radio R, carga total Q).
- *  Uniforme: q = Q (r/R)³ para r < R.  ρ = ρ₀ r/R: q = Q (r/R)⁴ para r < R.  Para r ≥ R: q = Q. */
+ *  Uniforme: q = Q (r/R)³ para r < R.  ρ = ρ₀ r/R: q = Q (r/R)⁴ para r < R.
+ *  ρ = (α/r)·sen(πr/2R): q = Q [sen u − u cos u], u = πr/2R.  Para r ≥ R: q = Q. */
 export function qEnc(Q, R, r, dist) {
   const x = Math.max(0, Math.min(r, R)) / R;
-  return Q * (dist === 'linear' ? x ** 4 : x ** 3);
+  return Q * (dist === 'linear' ? x ** 4 : dist === 'sine' ? sineFrac(x) : x ** 3);
 }
 
 /** Flujo eléctrico a través de la superficie gaussiana (N·m²/C): Φ = q_enc / ε₀. */
@@ -27,6 +34,7 @@ export function Er(Q, R, r, dist) {
 /** Densidad volumétrica de carga ρ(r) en C/m³ (cero fuera de la esfera). */
 export function rho(Q, R, r, dist) {
   if (r > R) return 0;
+  if (dist === 'sine') { const a = alphaOf(Q, R), u = (Math.PI * r) / (2 * R); return r > 0 ? (a / r) * Math.sin(u) : (a * Math.PI) / (2 * R); }
   return dist === 'linear' ? (Q / (Math.PI * R ** 3)) * (r / R) : (3 * Q) / (4 * Math.PI * R ** 3);
 }
 

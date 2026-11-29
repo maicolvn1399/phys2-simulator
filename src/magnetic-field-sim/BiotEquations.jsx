@@ -124,7 +124,7 @@ function segLines(n, e, p, P, I, aLen) {
       antiT = T`\frac{${numw}}{${aSqTex(perp)}\sqrt{${Dtex}}}`;
     }
     const symB = surdTex(ex.T, T`\mu_0 I`, T`\pi a`);
-    const Tval = S.val(ex.T);
+    const par = t => (/\s[+-]/.test(t.slice(1)) ? T`\left(${t}\right)` : t);   // paréntesis si hay varios términos
     lines = [
       desc,
       T`P = (x_P;\ y_P) = (${aTex(ex.xP)};\ ${aTex(ex.yP)}),\qquad a = ${cmT(aLen)}\ ${uL()}\ \text{(longitud de referencia)}`,
@@ -135,9 +135,9 @@ function segLines(n, e, p, P, I, aLen) {
       T`\mathbf{B}_{${n}} = \frac{\mu_0 I}{4\pi}\int\frac{d\mathbf{l}\times\hat{\mathbf{r}}}{|\mathbf{r}|^{2}} = \frac{\mu_0 I}{4\pi}\int_{${lo}}^{${hi}}\frac{d\mathbf{l}\times\mathbf{r}}{|\mathbf{r}|^{3}} = \frac{\mu_0 I\,(${aTex(ex.K)})}{4\pi}\int_{${lo}}^{${hi}}\frac{${dw}}{\left[${Dtex}\right]^{3/2}}\,${k}`,
       T`\int_{${lo}}^{${hi}}\frac{${dw}}{\left[${Dtex}\right]^{3/2}} = \left[${antiT}\right]_{${lo}}^{${hi}}`,
       T`= ${fT(ex.Fhi)} - \left(${fT(ex.Flo)}\right) = ${fT(ex.J)}`,
-      T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_{${n}} = ${symB}\,${k}`)}`,
+      T`\text{Resultado simbólico:}\quad ${box(T`\mathbf{B}_{${n}} = ${par(symB)}\,${k}`)}`,
       T`\text{Sustitución:}\quad I = ${iTex(I)},\ \ a = ${mT(aLen)}\ \text{m}`,
-      T`\mathbf{B}_{${n}} = \frac{(4\pi\times 10^{-7})(${iNumA(I)})}{\pi\,(${mT(aLen)})}\,(${texNum(Tval, 4)})\,${k}`,
+      T`\mathbf{B}_{${n}} = ${par(surdTex(ex.T, T`(4\pi\times 10^{-7})(${iNumA(I)})`, T`\pi(${mT(aLen)})`))}\,${k}`,
       T`\text{Resultado numérico:}\quad ${box(T`\mathbf{B}_{${n}} = ${bTex(p.B)}`)}`,
     ];
   } else {

@@ -1,8 +1,16 @@
 import Tex from '../shared/Tex.jsx';
 import { texNum, texSci, nf } from '../shared/format.js';
-import { EPS0, K, qEnc, Er, rho, region } from './physics.js';
+import { EPS0, K, qEnc, Er, rho, region, alphaOf } from './physics.js';
 
 const EPS_TEX = texSci(EPS0, 2);
+// notación científica, salvo entre 1 y 1000, donde se escribe el número tal cual (21,3 en vez de 2,13×10¹)
+const sciAll = (v, d) => {   // como texSci, pero sin volver 0 los valores menores que 10⁻¹⁴ (q_enc puede ser ~10⁻¹⁵ C)
+  if (v === 0) return '0';
+  let e = Math.floor(Math.log10(Math.abs(v))), m = Number((v / 10 ** e).toFixed(d));
+  if (Math.abs(m) >= 10) { m /= 10; e += 1; }
+  return `${texNum(m, d)}\\times 10^{${e}}`;
+};
+const sci = (v, d = 2) => { const a = Math.abs(v); return a >= 1 && a < 1000 ? texNum(v, Math.max(0, d - Math.floor(Math.log10(a)))) : sciAll(v, d); };
 
 /** Ecuaciones de la ley de Gauss con los valores actuales: simetría → Gauss → q_enc → E → resultado. */
 export default function GaussEquations({ Q, R, r, dist }) {
@@ -11,14 +19,27 @@ export default function GaussEquations({ Q, R, r, dist }) {
   const q = qEnc(Qc, Rm, rm, dist), E = Er(Qc, Rm, rm, dist), Phi = q / EPS0;
   const ER = Er(Qc, Rm, Rm, dist);
   const lin = dist === 'linear';
-  const qn = texNum(q * 1e9, 3);
+  // q en nC con al menos 3 cifras significativas (con r muy chico q_enc puede ser 0,000002 nC)
+  const qv = q * 1e9, qn = texNum(qv, qv === 0 ? 3 : Math.min(9, Math.max(3, 2 - Math.floor(Math.log10(Math.abs(qv))))));
   const ratio = `\\left(\\dfrac{${texNum(r, 1)}\\ \\text{cm}}{${texNum(R, 1)}\\ \\text{cm}}\\right)`;
   const inside = reg === 'in';
 
   // 3 · carga encerrada
   let qLines;
   if (inside) {
-    qLines = lin ? [
+    qLines = dist === 'sine' ? [
+      `\\rho(r') = \\dfrac{\\alpha}{r'}\\,\\sin\\!\\left(\\dfrac{\\pi r'}{2R}\\right)`,
+      `q_{enc} = \\int_0^r \\rho\\,(4\\pi r'^2)\\,dr' = 4\\pi\\alpha\\int_0^r r'\\sin\\!\\left(\\dfrac{\\pi r'}{2R}\\right)dr'`,
+      `\\int x\\sin(ax)\\,dx = \\dfrac{\\sin(ax) - ax\\cos(ax)}{a^2}, \\qquad a = \\dfrac{\\pi}{2R}`,
+      `q_{enc} = 4\\pi\\alpha\\left[\\dfrac{\\sin\\!\\left(\\dfrac{\\pi r'}{2R}\\right) - \\dfrac{\\pi r'}{2R}\\cos\\!\\left(\\dfrac{\\pi r'}{2R}\\right)}{\\left(\\dfrac{\\pi}{2R}\\right)^{2}}\\right]_0^{r}`,
+      `q_{enc} = \\dfrac{16\\alpha R^2}{\\pi}\\left[\\sin\\!\\left(\\dfrac{\\pi r}{2R}\\right) - \\dfrac{\\pi r}{2R}\\cos\\!\\left(\\dfrac{\\pi r}{2R}\\right)\\right]`,
+      `r = R:\\;\\; \\sin\\!\\left(\\tfrac{\\pi}{2}\\right) - \\tfrac{\\pi}{2}\\cos\\!\\left(\\tfrac{\\pi}{2}\\right) = 1 \\;\\Longrightarrow\\; Q = \\dfrac{16\\alpha R^2}{\\pi}`,
+      `\\alpha = \\dfrac{\\pi Q}{16R^2} = ${texSci(alphaOf(Qc, Rm))}\\ \\text{C/m}^2`,
+      `q_{enc} = Q\\left[\\sin\\!\\left(\\dfrac{\\pi r}{2R}\\right) - \\dfrac{\\pi r}{2R}\\cos\\!\\left(\\dfrac{\\pi r}{2R}\\right)\\right]`,
+      `\\dfrac{\\pi r}{2R} = \\dfrac{\\pi\\,(${texNum(r, 1)}\\ \\text{cm})}{2\\,(${texNum(R, 1)}\\ \\text{cm})} = ${texNum((Math.PI * r) / (2 * R), 4)}\\ \\text{rad}`,
+      `q_{enc} = (${texNum(Q, 2)}\\ \\text{nC})\\left[\\sin(${texNum((Math.PI * r) / (2 * R), 4)}) - (${texNum((Math.PI * r) / (2 * R), 4)})\\cos(${texNum((Math.PI * r) / (2 * R), 4)})\\right]`,
+      `q_{enc} = (${texNum(Q, 2)}\\ \\text{nC})\\,(${texNum(q / Qc, 4)}) = ${qn}\\ \\text{nC}`,
+    ] : lin ? [
       `\\rho(r') = \\rho_0\\,\\dfrac{r'}{R}, \\qquad Q = \\int_0^R \\rho_0\\,\\dfrac{r'}{R}\\,(4\\pi r'^2)\\,dr' = \\pi\\rho_0 R^3 \\;\\Longrightarrow\\; \\rho_0 = \\dfrac{Q}{\\pi R^3} = ${texSci(rho(Qc, Rm, Rm, dist))}\\ \\text{C/m}^3`,
       `q_{enc} = \\int_0^r \\rho_0\\,\\dfrac{r'}{R}\\,(4\\pi r'^2)\\,dr' = \\dfrac{\\pi\\rho_0\\, r^4}{R} = Q\\left(\\dfrac{r}{R}\\right)^4`,
       `q_{enc} = (${texNum(Q, 2)}\\ \\text{nC})${ratio}^4 = ${qn}\\ \\text{nC}`,
@@ -36,9 +57,9 @@ export default function GaussEquations({ Q, R, r, dist }) {
 
   // 4 · campo
   const closed = inside
-    ? (lin ? `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{Q\\,r^2}{4\\pi\\varepsilon_0 R^4} = \\dfrac{kQ\\,r^2}{R^4}` : `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{Q\\,r}{4\\pi\\varepsilon_0 R^3} = \\dfrac{kQ\\,r}{R^3}`)
+    ? (dist === 'sine' ? `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{4\\alpha R^2}{\\pi^2 \\varepsilon_0}\\,\\dfrac{1}{r^2}\\left[\\sin\\!\\left(\\dfrac{\\pi r}{2R}\\right) - \\dfrac{\\pi r}{2R}\\cos\\!\\left(\\dfrac{\\pi r}{2R}\\right)\\right]` : lin ? `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{Q\\,r^2}{4\\pi\\varepsilon_0 R^4} = \\dfrac{kQ\\,r^2}{R^4}` : `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{Q\\,r}{4\\pi\\varepsilon_0 R^3} = \\dfrac{kQ\\,r}{R^3}`)
     : `E_r = \\dfrac{q_{enc}}{4\\pi\\varepsilon_0 r^2} = \\dfrac{Q}{4\\pi\\varepsilon_0 r^2} = \\dfrac{kQ}{r^2}`;
-  const numeric = `E_r = \\dfrac{${qn}\\times 10^{-9}\\ \\text{C}}{4\\pi\\,(${EPS_TEX}\\ \\text{C}^2/\\text{N}\\!\\cdot\\!\\text{m}^2)\\,(${texNum(rm, 4)}\\ \\text{m})^2} = ${texSci(E)}\\ \\text{N/C}`;
+  const numeric = `E_r = \\dfrac{${sciAll(q, 3)}\\ \\text{C}}{4\\pi\\,(${EPS_TEX}\\ \\text{C}^2/\\text{N}\\!\\cdot\\!\\text{m}^2)\\,(${texNum(rm, 4)}\\ \\text{m})^2} = ${sci(E)}\\ \\text{N/C}`;
 
   const dirText = E === 0 ? 'E = 0' : E > 0 ? 'hacia afuera (+r̂)' : 'hacia adentro (−r̂)';
 
@@ -78,8 +99,8 @@ export default function GaussEquations({ Q, R, r, dist }) {
 
       <div className="eq-step result">
         <span className="step-label">Resultado</span>
-        <Tex block tex={`E_r = ${texSci(E)}\\ \\text{N/C} \\quad (\\text{${dirText}})`} />
-        <Tex block tex={`\\Phi_E = \\dfrac{q_{enc}}{\\varepsilon_0} = ${texSci(Phi)}\\ \\text{N}\\!\\cdot\\!\\text{m}^2/\\text{C}`} />
+        <Tex block tex={`E_r = ${sci(E)}\\ \\text{N/C} \\quad (\\text{${dirText}})`} />
+        <Tex block tex={`\\Phi_E = \\dfrac{q_{enc}}{\\varepsilon_0} = ${sci(Phi)}\\ \\text{N}\\!\\cdot\\!\\text{m}^2/\\text{C}`} />
       </div>
 
       {reg === 'out' && (
