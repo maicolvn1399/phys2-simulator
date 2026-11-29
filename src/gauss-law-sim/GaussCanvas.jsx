@@ -133,8 +133,18 @@ export default function GaussCanvas(props) {
           const e = Er(Qc, Rm, d / S / 100, dist), m = Math.min(1, Math.abs(e) / Eref);
           if (m < 0.03) continue;
           const ux = (dx / d) * (e >= 0 ? 1 : -1), uy = (dy / d) * (e >= 0 ? 1 : -1);
-          ctx.globalAlpha = 0.12 + 0.5 * m;
-          arrow(px - ux * 6, py - uy * 6, ux, uy, 6 + 10 * m, T.field, 1.3, 2.6);
+          const len = 6 + 10 * m;
+          if (P.current.animate) {
+            // cada flecha avanza en el sentido de E (hacia afuera si E > 0, hacia adentro si E < 0),
+            // más rápido donde |E| es mayor; aparece y se desvanece dentro de su celda
+            const h = ((px * 12.9898 + py * 78.233) % 1 + 1) % 1;
+            const u = (s.phase * (0.25 + 0.6 * m) + h) % 1, shift = (u - 0.5) * sp * 0.55;
+            ctx.globalAlpha = (0.12 + 0.5 * m) * Math.sin(Math.PI * u) * 1.25;
+            arrow(px - ux * len / 2 + ux * shift, py - uy * len / 2 + uy * shift, ux, uy, len, T.field, 1.3, 2.6);
+          } else {
+            ctx.globalAlpha = 0.12 + 0.5 * m;
+            arrow(px - ux * 6, py - uy * 6, ux, uy, len, T.field, 1.3, 2.6);
+          }
         }
         ctx.globalAlpha = 1;
       }
