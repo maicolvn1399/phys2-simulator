@@ -1,6 +1,6 @@
 # physics2-simulator
 
-Simulaciones interactivas para el curso **Física General II (FI-1102)** del Instituto Tecnológico de Costa Rica.
+Simulaciones interactivas para el curso Física General II del Instituto Tecnológico de Costa Rica.
 Cada simulación muestra el fenómeno en un lienzo interactivo y, al lado, el cálculo completo paso a paso con los valores actuales.
 
 **Sitio:** https://sim-physics2.live
