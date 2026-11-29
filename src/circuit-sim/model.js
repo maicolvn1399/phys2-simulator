@@ -164,35 +164,47 @@ export function analyze(comps) {
   const Rs = els.filter(e => e.type === 'R');
   if (!src.length) { res.ok = false; res.msgs.push('Agrega una fuente ε para cerrar el circuito.'); return res; }
   const E = src[0];
-  res.source = E;
+  res.sources = src;
+  res.source = src.length === 1 ? E : null;     // una sola fuente: tiene sentido hablar de la R_eq que "ve"
 
-  /* --- solución numérica (análisis nodal) para dibujar corrientes y verificar --- */
-  const N = count, gnd = E.na, plus = E.nb;
-  if (gnd === plus) { res.ok = false; res.msgs.push('La fuente está en cortocircuito (sus dos terminales están unidos por cables).'); return res; }
-  const unk = [...Array(N).keys()].filter(k => k !== gnd && k !== plus);
+  /* --- solución numérica (análisis nodal modificado): voltajes de nodo + corriente de cada fuente --- */
+  const N = count, gnd = E.na;
+  const shorted = src.find(e => e.na === e.nb);
+  if (shorted) { res.ok = false; res.msgs.push(`La fuente ${shorted.name} está en cortocircuito (sus dos terminales están unidos por cables).`); return res; }
+  const unk = [...Array(N).keys()].filter(k => k !== gnd);
   const idx = new Map(unk.map((k, i) => [k, i]));
-  const A = unk.map(() => Array(unk.length).fill(0)), bvec = Array(unk.length).fill(0);
-  const Vfix = new Map([[gnd, 0], [plus, E.value]]);
+  const nU = unk.length, nS = src.length, dim = nU + nS;
+  const A = Array.from({ length: dim }, () => Array(dim).fill(0)), bvec = Array(dim).fill(0);
   for (const r of Rs) {
     const g = 1 / Math.max(r.value, 1e-9);
     for (const [p, q] of [[r.na, r.nb], [r.nb, r.na]]) {
       if (!idx.has(p)) continue;
       const i = idx.get(p);
       A[i][i] += g;
-      if (idx.has(q)) A[i][idx.get(q)] -= g; else bvec[i] += g * Vfix.get(q);
+      if (idx.has(q)) A[i][idx.get(q)] -= g;
     }
   }
-  unk.forEach((_, i) => { A[i][i] += 1e-12; });
+  // fuente s: corriente J_s por dentro de − (na) a + (nb); sale por + hacia el circuito. Ecuación: V(nb) − V(na) = ε
+  src.forEach((e, k) => {
+    const j = nU + k;
+    if (idx.has(e.nb)) A[idx.get(e.nb)][j] -= 1;
+    if (idx.has(e.na)) A[idx.get(e.na)][j] += 1;
+    if (idx.has(e.nb)) A[j][idx.get(e.nb)] += 1;
+    if (idx.has(e.na)) A[j][idx.get(e.na)] -= 1;
+    bvec[j] = e.value;
+  });
+  // regularización mínima (nodos flotantes), proporcional a las conductancias para no sesgar circuitos en kΩ
+  const gReg = 1e-12 * Math.max(1e-12, ...Rs.map(r => 1 / Math.max(r.value, 1e-9)));
+  for (let i = 0; i < nU; i++) A[i][i] += gReg;
   const x = gauss(A, bvec);
   const Vn = Array(N).fill(0);
-  Vn[plus] = E.value;
   unk.forEach((k, i) => { Vn[k] = x[i]; });
   res.V = Vn;
   for (const r of Rs) { r.I = (Vn[r.na] - Vn[r.nb]) / Math.max(r.value, 1e-9); r.dV = Vn[r.na] - Vn[r.nb]; }
-  // corriente de la fuente: la que sale por el terminal + hacia el circuito (de − a + por dentro)
-  E.I = Rs.reduce((t, r) => t + (r.na === plus ? r.I : 0) - (r.nb === plus ? r.I : 0), 0);
-  E.dV = -E.value;
-  res.Itotal = E.I;
+  // corriente de cada fuente: la que sale por su terminal + hacia el circuito (de − a + por dentro)
+  src.forEach((e, k) => { e.I = x[nU + k]; e.dV = -e.value; });
+  res.Itotal = src.length === 1 ? E.I : null;
+  res.Imax = Math.max(1e-9, ...els.map(e => Math.abs(e.I || 0)));
 
   /* --- corrientes en los cables (para la animación) --- */
   res.wireI = wireCurrents(geo, nodeOf, els);
@@ -235,7 +247,8 @@ export function analyze(comps) {
   res.loopsOf = el => loopsOf.get(geo.bodies.find(b => b.u === el.u && b.v === el.v)) || [];
 
   /* --- resistencia equivalente por pasos --- */
-  res.req = reduce(Rs, E);
+  res.req = src.length === 1 ? reduce(Rs, E)
+    : { ok: false, multi: true, steps: [], reason: 'Con más de una fuente no hay una sola resistencia equivalente "vista por la fuente": el circuito se resuelve con las leyes de Kirchhoff.' };
 
   /* --- método de mallas --- */
   res.mesh = meshMethod(meshes, loopsOf, E);
@@ -346,7 +359,7 @@ function meshMethod(meshes, loopsOf) {
     for (const h of cyc) {
       if (h.e.kind === 'W') continue;
       const b = h.e.ref, fwd = h.u === b.u;               // recorrido a favor de a→b del elemento
-      if (h.e.kind === 'E') terms.push({ kind: 'E', sign: fwd ? 1 : -1, value: b.comp.value, name: 'ε', el: b });
+      if (h.e.kind === 'E') terms.push({ kind: 'E', sign: fwd ? 1 : -1, value: b.comp.value, name: b.comp.name || 'ε', el: b });
       else {
         const others = (loopsOf.get(b) || []).filter(o => o.mesh !== m).map(o => ({ mesh: o.mesh, sign: o.fwd === fwd ? 1 : -1 }));
         terms.push({ kind: 'R', value: b.comp.value, name: b.comp.name, others, el: b });
@@ -407,7 +420,10 @@ function branchMethod(els, E, meshes, N) {
     const s = b.chain.find(c => c.el.type === 'E');
     if (s && !s.fwd) { b.chain = b.chain.slice().reverse().map(c => ({ el: c.el, fwd: !c.fwd })); [b.from, b.to] = [b.to, b.from]; }
   }
-  live.sort((a, b) => (b.chain.some(c => c.el.type === 'E') ? 1 : 0) - (a.chain.some(c => c.el.type === 'E') ? 1 : 0));
+  // orden: primero las ramas con fuente; luego de izquierda a derecha y de arriba abajo (como se numeran en los enunciados)
+  const hasE = b => (b.chain.some(c => c.el.type === 'E') ? 1 : 0);
+  const mid = b => { const ps = b.chain.flatMap(c => [c.el.comp.a, c.el.comp.b]); return [ps.reduce((t, q) => t + q[0], 0) / ps.length, ps.reduce((t, q) => t + q[1], 0) / ps.length]; };
+  live.sort((a, b) => hasE(b) - hasE(a) || mid(a)[0] - mid(b)[0] || mid(a)[1] - mid(b)[1]);
   live.forEach((b, i) => { b.name = `I${sub(i + 1)}`; b.i = i; });
   // nombres de los nodos principales
   const pnames = new Map(principal.map((n, i) => [n, String.fromCharCode(97 + i)]));
@@ -441,7 +457,7 @@ function branchMethod(els, E, meshes, N) {
       const d = dirOf.get(el);
       if (!d) continue;
       const v = F.fromNum(b.comp.value);
-      if (h.e.kind === 'E') { terms.push({ kind: 'E', sign: fwdEl ? 1 : -1, value: b.comp.value }); rhs = F.sub(rhs, F.mul(F.Q(fwdEl ? 1 : -1), v)); }
+      if (h.e.kind === 'E') { terms.push({ kind: 'E', sign: fwdEl ? 1 : -1, value: b.comp.value, name: b.comp.name || 'ε' }); rhs = F.sub(rhs, F.mul(F.Q(fwdEl ? 1 : -1), v)); }
       else {
         const along = fwdEl === d.fwd;                    // recorrido a favor de la corriente de rama
         terms.push({ kind: 'R', value: b.comp.value, name: b.comp.name, br: d.br, sign: along ? -1 : 1 });

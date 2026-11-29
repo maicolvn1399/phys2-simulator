@@ -76,3 +76,14 @@ export function iTex(I, d = 1) {
 }
 /** Corriente en amperes para sustituir dentro de una fórmula: 5 → "5{,}0"; 0,005 → "5{,}0\times 10^{-3}". */
 export const iNumA = (I, d = 1) => (siPre(I, '')[0] === '' ? texNum(I, d) : texSci(I, d));
+
+/** Magnitud con prefijo del SI y 3 cifras significativas: 0,001333 A → "1,33 mA", 12000 Ω → "12,0 kΩ".
+ *  Con trim = true quita los ceros finales (para valores de componentes: "12 kΩ", "4,5 Ω"). */
+export function engText(v, unit, trim = false, sig = 3) {
+  const [p, f] = siPre(v, '');
+  const x = v / f, a = Math.abs(x);
+  const d = a > 0 ? Math.max(0, Math.min(3, sig - 1 - Math.floor(Math.log10(a) + 1e-9))) : 0;
+  let t = nf(x, d);
+  if (trim && t.includes(',')) t = t.replace(/0+$/, '').replace(/,$/, '');
+  return `${t} ${p}${unit}`;
+}

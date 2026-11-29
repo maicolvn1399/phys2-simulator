@@ -1,16 +1,22 @@
 import Tex from '../shared/Tex.jsx';
 import { val } from './frac.js';
+import { uName } from './names.js';
+import { engText } from '../shared/format.js';
 
 const T = String.raw;
 /** Decimal con coma, sin ceros de sobra. */
 export function dec(v, d = 4) {
   if (!Number.isFinite(v)) return '\\infty';
+  // valores chicos (circuitos en kΩ): al menos 4 cifras significativas en vez de quedarse en 0,0013
+  if (v !== 0 && Math.abs(v) < 1) d = Math.max(d, Math.min(9, 3 - Math.floor(Math.log10(Math.abs(v)))));
   let s = (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace(/0+$/, '').replace(/\.$/, '');
   if (s === '-0') s = '0';
   return s.replace('.', '{,}');
 }
 const rTex = n => (n || '').replace(/_\{?(\w+)\}?/, '_{$1}');
 const iTex = i => `I_{${i + 1}}`;
+/** ε, ε_2 → \varepsilon, \varepsilon_{2} */
+const eTex = n => rTex((n || 'ε').replace('ε', '\\varepsilon '));
 
 /** Σ coef·I = rhs con coeficientes en decimal. */
 function linTex(coef, rhs) {
@@ -61,6 +67,12 @@ function solveLines(sol) {
 /* ---------------------------------------------------------------- R_eq ---------------------------------------------------------------- */
 function ReqSection({ an, reqStep, setReqStep }) {
   const req = an.req, N = req.steps.length;
+  if (req.multi) return (
+    <div className="eq-step">
+      <span className="step-label">1 · Resistencia equivalente</span>
+      <p className="callout">{req.reason}</p>
+    </div>
+  );
   const lines = req.steps.slice(0, reqStep).map((s, j) => {
     if (s.type === 'series') return { tex: T`\text{Serie: }\ ${rTex(s.result.name)} = ${s.parts.map(p => rTex(p.name)).join(' + ')} = ${s.parts.map(p => dec(p.R, 3)).join(' + ')} = ${dec(s.result.R, 3)}\ \Omega`, cur: j === reqStep - 1 };
     if (s.type === 'parallel') return { tex: T`\text{Paralelo: }\ ${rTex(s.result.name)} = \left(${s.parts.map(p => `\\frac{1}{${rTex(p.name)}}`).join(' + ')}\right)^{-1} = \left(${s.parts.map(p => `\\frac{1}{${dec(p.R, 3)}}`).join(' + ')}\right)^{-1} = ${dec(s.result.R, 3)}\ \Omega`, cur: j === reqStep - 1 };
@@ -103,7 +115,7 @@ function meshLines(an) {
     const sym = [], num = [];
     e.terms.forEach((t, j) => {
       const first = j === 0;
-      if (t.kind === 'E') { sym.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}\\varepsilon`); num.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${dec(t.value)}`); }
+      if (t.kind === 'E') { sym.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${eTex(t.name)}`); num.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${dec(t.value)}`); }
       else {
         const cur = t.others.length ? `(${iTex(e.mesh.i)}${t.others.map(o => ` ${o.sign > 0 ? '+' : '-'} ${iTex(o.mesh.i)}`).join('')})` : iTex(e.mesh.i);
         sym.push(`- ${rTex(t.name)}${cur}`); num.push(`- ${dec(t.value)}${cur}`);
@@ -143,7 +155,7 @@ function branchLines(an) {
       const sym = [], num = [];
       e.terms.forEach((t, j) => {
         const first = j === 0;
-        if (t.kind === 'E') { sym.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}\\varepsilon`); num.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${dec(t.value)}`); }
+        if (t.kind === 'E') { sym.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${eTex(t.name)}`); num.push(`${t.sign > 0 ? (first ? '' : '+') : '-'}${dec(t.value)}`); }
         else { const sg = t.sign < 0 ? '-' : first ? '' : '+'; sym.push(`${sg} ${rTex(t.name)}${iTex(t.br.i)}`); num.push(`${sg} ${dec(t.value)}${iTex(t.br.i)}`); }
       });
       L.push(T`\text{Ley de mallas (malla } ${e.mesh.i + 1}\text{, sentido horario)}:\quad ${sym.join(' ')} = 0`);
@@ -165,12 +177,13 @@ export default function CircuitEquations({ an, kMethod, setKMethod, reqStep, set
   );
   const lines = kMethod === 'mesh' ? meshLines(an) : branchLines(an);
   const Rs = an.els.filter(e => e.type === 'R');
-  const Pin = an.source.value * an.Itotal, Psum = Rs.reduce((t, r) => t + r.I * r.I * r.value, 0);
+  const Srcs = an.sources;
+  const Pin = Srcs.reduce((t, e) => t + e.value * e.I, 0), Psum = Rs.reduce((t, r) => t + r.I * r.I * r.value, 0);
   return (
     <section className="sheet equations" aria-labelledby="cEqTitle">
       <div className="sheet-head">
         <h2 id="cEqTitle">Solución del circuito</h2>
-        <span className="pill">ε = {an.source.value} V</span>
+        <span className="pill">{Srcs.map(e => `${uName(e.name)} = ${e.value} V`).join(' · ')}</span>
       </div>
       <ReqSection an={an} reqStep={reqStep} setReqStep={setReqStep} />
       <div className="eq-step">
@@ -187,14 +200,17 @@ export default function CircuitEquations({ an, kMethod, setKMethod, reqStep, set
         <span className="step-label">3 · Corrientes, voltajes y potencias</span>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Elemento</th><th>I (A)</th><th>V = I·R (V)</th><th>P = I²·R (W)</th></tr></thead>
+            <thead><tr><th>Elemento</th><th>I</th><th>V = I·R</th><th>P = I²·R</th></tr></thead>
             <tbody>
-              {Rs.map(r => <tr key={r.id}><td><Tex tex={`${rTex(r.name)} = ${dec(r.value, 2)}\\ \\Omega`} /></td><td>{dec(Math.abs(r.I), 4).replace('{,}', ',')}</td><td>{dec(Math.abs(r.dV), 3).replace('{,}', ',')}</td><td>{dec(r.I * r.I * r.value, 4).replace('{,}', ',')}</td></tr>)}
+              {Rs.map(r => <tr key={r.id}><td><Tex tex={`${rTex(r.name)} = ${dec(r.value, 2)}\\ \\Omega`} /></td><td>{engText(Math.abs(r.I), 'A')}</td><td>{engText(Math.abs(r.dV), 'V')}</td><td>{engText(r.I * r.I * r.value, 'W')}</td></tr>)}
             </tbody>
-            <tfoot><tr><td>Fuente ε</td><td>{dec(an.Itotal, 4).replace('{,}', ',')}</td><td>{an.source.value}</td><td>{dec(Pin, 4).replace('{,}', ',')} (entrega)</td></tr></tfoot>
+            <tfoot>{Srcs.map(e => <tr key={e.id}><td>Fuente {uName(e.name)}</td><td>{engText(e.I, 'A')}</td><td>{engText(e.value, 'V', true)}</td><td>{engText(e.value * e.I, 'W')} ({e.value * e.I >= 0 ? 'entrega' : 'absorbe'})</td></tr>)}</tfoot>
           </table>
         </div>
-        <Tex block tex={T`P_{\varepsilon} = \varepsilon I = ${dec(an.source.value)}(${dec(an.Itotal, 4)}) = ${dec(Pin, 4)}\ \text{W}\qquad \sum I^{2}R = ${dec(Psum, 4)}\ \text{W}\qquad (\text{la energía se conserva})`} />
+        {Srcs.length === 1
+          ? <Tex block tex={T`P_{\varepsilon} = \varepsilon I = ${dec(Srcs[0].value)}(${dec(Srcs[0].I, 4)}) = ${dec(Pin, 4)}\ \text{W}\qquad \sum I^{2}R = ${dec(Psum, 4)}\ \text{W}\qquad (\text{la energía se conserva})`} />
+          : <Tex block tex={T`\sum \varepsilon I = ${Srcs.map(e => `${dec(e.value)}(${dec(e.I, 4)})`).join(' + ').replace(/\+ -/g, '- ')} = ${dec(Pin, 4)}\ \text{W}\qquad \sum I^{2}R = ${dec(Psum, 4)}\ \text{W}\qquad (\text{la energía se conserva})`} />}
+        {Srcs.length > 1 && <p className="hint">Una fuente con potencia negativa absorbe energía (la corriente la atraviesa de + a −, como al cargar una batería).</p>}
       </div>
     </section>
   );

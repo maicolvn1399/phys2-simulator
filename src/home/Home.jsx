@@ -64,7 +64,25 @@ function CircuitPreview({ on, tokens }) {
 
 function GaussPreview({ on, tokens }) {
   const p = G_PRESETS.dentro;
-  return <GaussCanvas Q={p.Q} R={p.R} r={p.r} dist={p.dist} tokens={tokens} animate={on}
+  const [r, setR] = useState(p.r);
+  // al pasar el mouse: la superficie gaussiana crece de adentro hacia afuera de la esfera y vuelve,
+  // así se ve cómo cambian la carga encerrada y el campo E con r
+  useEffect(() => {
+    if (!on) { setR(p.r); return undefined; }
+    const lo = 0.15 * p.R, hi = 1.85 * p.R, period = 7;   // s por ida y vuelta
+    let raf, t0 = 0;
+    // arranca desde el radio actual (fase en la que r = p.r)
+    const ph0 = Math.acos(1 - 2 * (p.r - lo) / (hi - lo));
+    const frame = ts => {
+      if (!t0) t0 = ts;
+      const ph = ph0 + 2 * Math.PI * ((ts - t0) / 1000) / period;
+      setR(lo + (hi - lo) * (1 - Math.cos(ph)) / 2);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [on, p]);
+  return <GaussCanvas Q={p.Q} R={p.R} r={r} dist={p.dist} tokens={tokens} animate={on}
     layers={{ vec: true, enc: true, dots: true }} onRadius={noop} />;
 }
 
