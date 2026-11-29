@@ -11,7 +11,7 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #121829; --surface: #182035; --surface-2: #1f2840; --line: #33405f; --fg: #ece6d4; --muted: #9ea7c2;
-  --field: #5fd39a; --out: #ff8a5c; --in: #86adff; --probe: #070706; --loop: #ff7ab8; --grid: #222c45;
+  --field: #5fd39a; --out: #ff8a5c; --in: #86adff; --probe: #f5c451; --loop: #ff7ab8; --grid: #222c45;
   --good: #5fd39a; --warn: #f5c451;
   --pen: #ff6b5e; --hl: rgba(245, 213, 71, .38); --ink: #ece6d4; --margin: rgba(255, 107, 94, .45); --paper-line: #1d263c; color-scheme: dark; } }
 :root[data-theme="dark"] {
