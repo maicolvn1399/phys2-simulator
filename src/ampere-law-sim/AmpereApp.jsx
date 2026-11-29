@@ -9,6 +9,19 @@ import { contrib, fieldAt } from './physics/field.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, vecText, wlabel, bText, iText, siScale } from '../shared/format.js';
 import CurrentInput from '../shared/CurrentInput.jsx';
+import Tour, { q, qUp, panelTitled } from '../shared/Tour.jsx';
+
+/** Recorrido guiado: qué es cada parte de la página. */
+const TOUR = [
+  { el: q('.stage-card .stage'), title: 'El plano', text: 'Arrastre los alambres (⊙ sale, ⊗ entra) y el punto P. Toque un alambre para ver su aporte y sus componentes; toque un espacio vacío para volver a ver solo el campo total.' },
+  { el: () => document.querySelectorAll('.stage-card .toolbar .layers')[0], title: 'Capas del dibujo', text: 'Muestre u oculte los vectores B, las líneas de campo, el círculo de Ampère del alambre elegido y las componentes x, y de su aporte.' },
+  { el: () => document.querySelectorAll('.stage-card .toolbar .layers')[1], title: 'Zoom, ajuste y animación', text: 'Cambie el acercamiento, ajuste las posiciones a la cuadrícula de 0,5 cm y pause o reanude la animación.' },
+  { el: qUp('#preset'), title: 'Escenarios', text: 'Cargue configuraciones listas, como dos alambres paralelos, para empezar desde un caso conocido.' },
+  { el: panelTitled('Punto P'), title: 'Punto P', text: 'Escriba la posición exacta de P y mire el valor de |B| total ahí.' },
+  { el: panelTitled('Alambres'), title: 'Alambres', text: 'Agregue o quite alambres, cambie su corriente (de µA a kA) y su sentido.' },
+  { el: q('.results .sheet'), title: 'Ecuaciones', text: 'La ley de Ampère paso a paso para el alambre elegido, con los valores sustituidos.' },
+  { el: () => document.querySelector('#sumTitle')?.closest('.sheet') || null, title: 'Suma vectorial en P', text: 'Cómo se suman los aportes de todos los alambres en P, y una tabla con los datos de cada uno.' },
+];
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -76,6 +89,7 @@ export default function App() {
         <div className="eyebrow">Física II · Ley de Ampère y superposición</div>
         <h1>Laboratorio de campo magnético</h1>
         <p className="lead">Coloca alambres con corriente y un punto P. Cada alambre aporta un campo que se obtiene con la ley de Ampère; en P esos aportes se suman como vectores. Las ecuaciones de abajo cambian con cada movimiento.</p>
+        <Tour id="ampere" steps={TOUR} />
       </header>
 
       <div className="lab">

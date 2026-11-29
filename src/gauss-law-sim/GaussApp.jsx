@@ -8,6 +8,18 @@ import { DISTS, qEnc, Er, flux, region } from './physics.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, sciText } from '../shared/format.js';
 import './gauss.css';
+import Tour, { q, qUp, panelTitled } from '../shared/Tour.jsx';
+
+/** Recorrido guiado: qué es cada parte de la página. */
+const TOUR = [
+  { el: q('.stage-card .stage'), title: 'El lienzo', text: 'Arrastre el borde de la superficie gaussiana para cambiar su radio r, dentro o fuera de la esfera.' },
+  { el: q('.stage-card .toolbar'), title: 'Capas y animación', text: 'Muestre u oculte los vectores E, la carga encerrada y las cargas, y pause o reanude la animación.' },
+  { el: qUp('#gPreset'), title: 'Escenarios', text: 'Casos listos para cargar, como la superficie dentro o fuera de la esfera.' },
+  { el: panelTitled('Esfera aislante'), title: 'Esfera aislante', text: 'La carga total Q, el radio R y cómo está repartida la carga en el volumen.' },
+  { el: panelTitled('Superficie gaussiana'), title: 'Superficie gaussiana', text: 'El radio r de la superficie, y la carga encerrada, el flujo y E en ese radio.' },
+  { el: q('.results .sheet'), title: 'Ecuaciones', text: 'La ley de Gauss paso a paso para el radio elegido.' },
+  { el: () => document.querySelector('#gChTitle')?.closest('.sheet') || null, title: 'Gráficas', text: 'Cómo cambian la carga encerrada y el campo E con r; el punto marca el radio actual.' },
+];
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -47,6 +59,7 @@ export default function GaussApp() {
         <div className="eyebrow">Física II · Ley de Gauss</div>
         <h1>Esfera aislante con carga en su volumen</h1>
         <p className="lead">Elige el radio de una superficie gaussiana esférica (arrastrando en el lienzo o con el control) y mira cómo cambian la carga encerrada, el flujo y el campo E dentro y fuera de la esfera. Las ecuaciones de abajo se recalculan con cada cambio.</p>
+        <Tour id="gauss" steps={TOUR} />
       </header>
 
       <div className="lab">
