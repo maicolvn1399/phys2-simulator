@@ -8,6 +8,19 @@ import { C_PRESETS, C_GROUPS, withNames, renameAll, newCid } from './presets.js'
 import { analyze } from './model.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, engText } from '../shared/format.js';
+import Tour, { q, qUp, panelTitled } from '../shared/Tour.jsx';
+
+/** Recorrido guiado: qué es cada parte de la página. */
+const TOUR = [
+  { el: q('.palette'), title: 'Herramientas', text: 'Dibuje cables, resistencias y fuentes ε arrastrando entre puntos de la cuadrícula. Con Seleccionar elige un elemento; con Eliminar lo borra.' },
+  { el: q('.draw-area .stage'), title: 'El circuito', text: 'Al seleccionar una resistencia o una fuente, su corriente, voltaje y potencia aparecen en la esquina superior izquierda.' },
+  { el: q('.stage-card .toolbar .seg'), title: 'Qué mostrar', text: 'Resistencia equivalente: el circuito se reduce paso a paso en serie y paralelo. Kirchhoff: se dibujan las corrientes de malla o de rama.' },
+  { el: q('.stage-card .toolbar .layers'), title: 'Flujo de corriente', text: 'Muestre el movimiento de las cargas por el circuito y pause o reanude la animación.' },
+  { el: qUp('#cPreset'), title: 'Circuitos de ejemplo', text: 'Casos básicos, ejercicios del curso y circuitos de exámenes anteriores, agrupados.' },
+  { el: panelTitled('Elemento seleccionado'), title: 'Elemento seleccionado', text: 'Aquí cambia el valor de la resistencia o la fuente elegida, o invierte la fuente.' },
+  { el: panelTitled('Resumen'), title: 'Resumen', text: 'Los resultados principales del circuito completo.' },
+  { el: q('.sheet.equations'), title: 'Solución', text: 'La reducción a R_eq paso a paso (◀ ▶), las leyes de Kirchhoff por mallas o por ramas y la tabla de corrientes, voltajes y potencias.' },
+];
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -67,6 +80,7 @@ export default function CircuitApp() {
         <div className="eyebrow">Física II · Circuitos de corriente directa</div>
         <h1>Resistencia equivalente y leyes de Kirchhoff</h1>
         <p className="lead">Dibuja el circuito con cables, resistencias y fuentes ε. Con una sola fuente, mira cómo se reduce a la resistencia equivalente que ve la fuente, y resuélvelo con las leyes de Kirchhoff (por mallas o por ramas), con las ecuaciones paso a paso.</p>
+        <Tour id="circuitos" steps={TOUR} />
       </header>
 
       <div className="lab">

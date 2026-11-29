@@ -9,6 +9,19 @@ import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf } from '../shared/format.js';
 import { eng } from '../shared/units.js';
 import './induction.css';
+import Tour, { q, qUp, panelTitled } from '../shared/Tour.jsx';
+
+/** Recorrido guiado: qué es cada parte de la página. */
+const TOUR = [
+  { el: q('.stage-card .toolbar .seg'), title: 'Situación', text: 'Elija cómo cambia el flujo: variando el campo B, moviendo una barra sobre rieles o girando una espira.' },
+  { el: q('.stage-card .stage'), title: 'El lienzo', text: 'El circuito, el campo y el sentido de la corriente inducida en el instante actual.' },
+  { el: q('.stage-card .timebar'), title: 'Tiempo', text: 'Mueva el control para ver cualquier instante, o reproduzca a 0,25×, 0,5×, 1× o 2×. Las ecuaciones y las gráficas siguen a este tiempo.' },
+  { el: qUp('#iPreset'), title: 'Escenarios', text: 'Casos listos para cargar en cada situación.' },
+  { el: panelTitled('Parámetros'), title: 'Parámetros', text: 'Vueltas, tamaños, campo, velocidad y la resistencia del circuito.' },
+  { el: panelTitled('Ahora'), title: 'Valores en este instante', text: 'Flujo Φ, fem ε, corriente I y su sentido en el tiempo elegido.' },
+  { el: q('.results .sheet'), title: 'Ecuaciones', text: 'La ley de Faraday y la de Lenz paso a paso en el instante elegido.' },
+  { el: () => document.querySelector('#iChTitle')?.closest('.sheet') || null, title: 'Gráficas', text: 'Φ y ε a lo largo del tiempo; la línea vertical marca el instante actual.' },
+];
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -70,6 +83,7 @@ export default function InductionApp() {
         <div className="eyebrow">Física II · Inducción electromagnética</div>
         <h1>Ley de Faraday y ley de Lenz</h1>
         <p className="lead">Cambia el flujo magnético a través de un circuito (variando B, moviendo una barra o girando una espira) y mira la fem y la corriente inducidas. Mueve el control de tiempo para ver cada instante y sus ecuaciones.</p>
+        <Tour id="induccion" steps={TOUR} />
       </header>
 
       <div className="lab">

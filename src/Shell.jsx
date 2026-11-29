@@ -30,11 +30,13 @@ export default function Shell() {
   useEffect(() => {
     const on = () => setCur(fromHash());
     addEventListener('hashchange', on);
-    return () => removeEventListener('hashchange', on);
+    addEventListener('popstate', on);   // botón "atrás" del navegador
+    return () => { removeEventListener('hashchange', on); removeEventListener('popstate', on); };
   }, []);
   const go = k => {
     setCur(k);
-    try { history.replaceState(null, '', k === 'inicio' ? location.pathname + location.search : `#${k}`); } catch { /* vista previa sin historial */ }
+    // pushState: así el botón "atrás" del navegador también vuelve a la página anterior
+    try { history.pushState(null, '', k === 'inicio' ? location.pathname + location.search : `#${k}`); } catch { /* vista previa sin historial */ }
     scrollTo({ top: 0 });
   };
   const found = SIMS.find(s => s[0] === cur);
@@ -50,6 +52,12 @@ export default function Shell() {
       <nav className="sim-nav" aria-label="Simulaciones">
         <div className="sim-nav-in">
           <div className="nav-left">
+          {found && (
+            <button type="button" className="back-btn" onClick={() => go('inicio')} title="Volver a la página principal con las 5 simulaciones">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+              Volver
+            </button>
+          )}
           <button type="button" className="brand brand-btn" onClick={() => go('inicio')} aria-current={cur === 'inicio' ? 'page' : undefined}>physics2 <b>simulator</b></button>
           {found && <span className="crumb">/ {found[1]}</span>}
           </div>

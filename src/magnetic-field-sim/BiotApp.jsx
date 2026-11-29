@@ -11,6 +11,20 @@ import { totalField, segCourse } from './physics.js';
 import { useThemeTokens } from '../shared/useThemeTokens.js';
 import { nf, vecText, bText, iText, siScale } from '../shared/format.js';
 import CurrentInput from '../shared/CurrentInput.jsx';
+import Tour, { q, qUp, panelTitled } from '../shared/Tour.jsx';
+
+/** Recorrido guiado: qué es cada parte de la página. */
+const TOUR = [
+  { el: q('.palette'), title: 'Herramientas de dibujo', text: 'Elija qué dibujar: tramos rectos, arcos, semicircunferencias o espiras. Con Seleccionar toca un tramo para editarlo; con Eliminar lo borra.' },
+  { el: q('.draw-area .stage'), title: 'El plano', text: 'Dibuje con la herramienta elegida y arrastre el punto P. Los tramos y P se ajustan a la cuadrícula si "Ajustar" está activo.' },
+  { el: () => document.querySelector('.stage-card .toolbar:not(.sub)'), title: 'Zoom, animación y sentido', text: 'Cambie el acercamiento, ajuste a la cuadrícula, pause la animación e invierta la corriente del tramo seleccionado.' },
+  { el: q('.stage-card .toolbar.sub'), title: 'Capas y etiquetas', text: 'Muestre el mapa de B, la geometría (triángulos y ángulos) y el recorrido de dl. Las etiquetas pueden ir en números o en variables (en función de a).' },
+  { el: qUp('#bsPreset'), title: 'Escenarios', text: 'Casos de libro, ejercicios del curso y de exámenes, agrupados. Al elegir uno se carga el dibujo completo.' },
+  { el: panelTitled('Unidad de longitud'), title: 'Unidad de longitud', text: 'Trabaje en mm, cm o m. La escala del plano y todos los valores cambian a esa unidad.' },
+  { el: panelTitled('Corriente'), title: 'Corriente', text: 'La misma corriente recorre todos los tramos; puede escribirla en µA, mA, A o kA.' },
+  { el: panelTitled('Tramos'), title: 'Tramos', text: 'La lista de tramos dibujados, con sus datos para editarlos con precisión.' },
+  { el: () => document.querySelector('#bsEqTitle')?.closest('.sheet') || null, title: 'Biot–Savart en P', text: 'La integral de cada tramo paso a paso (el tramo se elige arriba), la superposición de todos y el resultado simbólico en función de a.' },
+];
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DEG = Math.PI / 180;
@@ -99,6 +113,7 @@ export default function BiotApp() {
         <div className="eyebrow">Física II · Ley de Biot–Savart</div>
         <h1>Campo magnético de alambres con forma</h1>
         <p className="lead">Dibuja tramos rectos y arcos, elige el sentido de la corriente y coloca P. Cada tramo se integra con Biot–Savart; las integrales, sus límites, el producto cruz y los ángulos se actualizan con cada cambio.</p>
+        <Tour id="biot" steps={TOUR} />
       </header>
 
       <div className="lab">
@@ -188,7 +203,7 @@ export default function BiotApp() {
 
           <div className="panel">
             <div className="row"><h3>Longitud a</h3><b className="num">a = {lenTxt(aLen)} {LU.label}</b></div>
-            <p className="hint">{aSrc >= 0 ? `Se toma del tramo ${aSrc + 1}: ${elements[aSrc].type === 'arc' ? 'su radio R' : 'su largo'}. Las posiciones se escriben como múltiplos de a (por ejemplo P = (a; a/2)) y los resultados salen en términos de a.` : 'Se tomará del primer tramo que dibujes (su largo, o el radio si es un arco).'}</p>
+            <p className="hint">{aSrc >= 0 ? `Se toma del tramo ${aSrc + 1}: ${elements[aSrc].type === 'arc' ? 'su radio R' : 'su largo'}. Las posiciones se escriben como múltiplos de a (por ejemplo P = (a; a/2)) y los resultados salen en términos de a, como en los exámenes.` : 'Se tomará del primer tramo que dibujes (su largo, o el radio si es un arco).'}</p>
           </div>
 
           <div className="panel">
