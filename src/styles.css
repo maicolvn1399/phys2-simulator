@@ -335,3 +335,6 @@ input[type=range] { accent-color: var(--pen); }
 }
 .back-btn:hover { border-color: var(--pen); color: var(--pen); }
 @media (max-width: 520px) { .back-btn { font-size: 0; gap: 0; padding: 6px; } .back-btn svg { width: 18px; height: 18px; } }
+/* enlace al repositorio (mismo estilo que el botón de tema, sin girar) */
+.gh-btn { text-decoration: none; }
+.gh-btn:hover { transform: none; }
