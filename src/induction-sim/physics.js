@@ -7,7 +7,17 @@ export const MODES = [
   ['field', 'B variable'],
   ['bar', 'Barra móvil'],
   ['rot', 'Espira giratoria'],
+  ['wire', 'Cable con corriente'],
 ];
+
+export const MU0 = 4 * Math.PI * 1e-7;
+
+/** Nombres de las medidas en el modo cable, según la figura del escenario:
+ *  lay 'h' (cable horizontal, examen): largo a, alto H, distancia l, corriente i;
+ *  lay 'v' (cable vertical, práctica): alto c, ancho b, distancia a, corriente I. */
+export const wireSym = p => (p.lay === 'v'
+  ? { I: 'I', len: 'c', w: 'b', d: 'a', vert: true }
+  : { I: 'i', len: 'a', w: 'H', d: 'l', vert: false });
 
 export const RAIL_LEN = 1.2;    // m, largo de los rieles (modo barra)
 export const BAR_X0 = 0.2;      // m, posición inicial de la barra
@@ -31,9 +41,29 @@ export function model(mode, p) {
     }
   } else if (mode === 'bar') {
     // barra de longitud L que se desliza con rapidez v sobre rieles, con B uniforme (⊙ si dirB = +1, ⊗ si −1)
-    const L = p.L / 100, v = p.v / 100, Bz = p.dirB * p.Bu;
-    m = { N: 1, L, v, T: 4, x: t => BAR_X0 + v * t, A: t => L * (BAR_X0 + v * t), B: () => Bz,
-      phi: t => Bz * L * (BAR_X0 + v * t), emf: () => -Bz * L * v };
+    // Con bshape 'lin' el campo no es uniforme: B_z = ±C x (x medido desde el extremo cerrado, donde está R),
+    // y la barra parte de ese extremo (x = v t): Φ = ±C L x²/2.
+    const L = p.L / 100, v = p.v / 100;
+    if (p.bshape === 'lin') {
+      const C = p.dirB * p.C;
+      m = { N: 1, L, v, C, lin: true, x0: 0, T: 4, x: t => v * t, A: t => L * v * t, B: t => C * v * t, Bat: x => C * x,
+        phi: t => (C * L * (v * t) ** 2) / 2, emf: t => -C * L * v * v * t };
+    } else {
+      const Bz = p.dirB * p.Bu;
+      m = { N: 1, L, v, x0: BAR_X0, T: 4, x: t => BAR_X0 + v * t, A: t => L * (BAR_X0 + v * t), B: () => Bz, Bat: () => Bz,
+        phi: t => Bz * L * (BAR_X0 + v * t), emf: () => -Bz * L * v };
+    }
+  } else if (mode === 'wire') {
+    // cable recto muy largo con i(t) = i0 sen(ωt) y espira rectangular: lado a paralelo al cable, lado H
+    // perpendicular, a una distancia l. B = μ0 i / 2πr.
+    // Cable horizontal (corriente +x) con la espira encima: B sale de la página (+z).
+    // Cable vertical (corriente +y) con la espira a la derecha: B entra (−z), por eso Φ lleva signo menos.
+    const a = p.aw / 100, H = p.Hw / 100, l = p.lw / 100, w = p.ww, i0 = p.i0, sg = p.lay === 'v' ? -1 : 1;
+    const G = sg * (MU0 * a / (2 * Math.PI)) * Math.log((l + H) / l);   // Φ = G · i(t)
+    m = { N: 1, a, H, l, w, i0, G, sg, A: () => a * H, T: (2 * TWO_PI) / w,
+      i: t => i0 * Math.sin(w * t),
+      B: t => (MU0 * i0 * Math.sin(w * t)) / (2 * Math.PI * (l + H / 2)),
+      phi: t => G * i0 * Math.sin(w * t), emf: t => -G * i0 * w * Math.cos(w * t) };
   } else {
     // espira rectangular de a × b que gira con velocidad angular ω en un campo uniforme B (θ = ángulo entre n̂ y B)
     const a = p.a / 100, b = p.b / 100, A = a * b, w = p.w;

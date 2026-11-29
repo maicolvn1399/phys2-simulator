@@ -54,7 +54,7 @@ function solveLines(sol) {
       } else L.push(T`\text{De } ${s.from}:\quad ${iTex(s.v)} = ${exprTex(s.cst, s.terms)}`);
     }
     else if (s.type === 'subst') s.eqs.forEach(e => L.push(T`\text{Sustituyendo } ${iTex(s.v)}:\quad ${e.label}\ \ ${linTex(e.coef, e.rhs)}`));
-    else if (s.type === 'singular') L.push(T`\text{El sistema no tiene solución única (revisa que no haya lazos de solo cables o fuentes en cortocircuito).}`);
+    else if (s.type === 'singular') L.push(T`\text{El sistema no tiene solución única (revise que no haya lazos de solo cables o fuentes en cortocircuito).}`);
   }
   for (const b of sol.back) {
     if (!b.terms.size) continue;
@@ -183,7 +183,7 @@ export default function CircuitEquations({ an, kMethod, setKMethod, reqStep, set
     <section className="sheet equations" aria-labelledby="cEqTitle">
       <div className="sheet-head">
         <h2 id="cEqTitle">Solución del circuito</h2>
-        <span className="pill">{Srcs.map(e => `${uName(e.name)} = ${e.value} V`).join(' · ')}</span>
+        <span className="pill">{Srcs.map(e => `${uName(e.name)} = ${engText(e.value, 'V', true)}`).join(' · ')}</span>
       </div>
       <ReqSection an={an} reqStep={reqStep} setReqStep={setReqStep} />
       <div className="eq-step">

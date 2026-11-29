@@ -26,7 +26,7 @@ export default function GaussCharts({ Q, R, r, dist }) {
       <LineChart title="Campo E_r(r)" sub={`en r = ${nf(r, 1)} cm: ${nf(e, 2)} ${unit.p}N/C`}
         series={[{ pts: eS, cls: 'c2' }]} xDomain={[0, 2 * R]} yDomain={Q === 0 ? [-1, 1] : [Math.min(0, Q < 0 ? -eMax * 1.12 : 0), Math.max(0, Q > 0 ? eMax * 1.12 : 0)]}
         xLabel="r (cm)" yLabel={`E_r (${unit.p}N/C) · + hacia afuera`} cursor={r} dots={[{ x: r, y: e, cls: 'c2' }]} vlines={[{ x: R, label: 'R' }]} />
-      <LineChart title="Carga encerrada q_enc(r)" sub={`en r = ${nf(r, 1)} cm: ${nf(q, 3)} nC`}
+      <LineChart title="Carga encerrada q_enc(r)" sub={`en r = ${nf(r, 1)} cm: ${q === 0 ? '0' : nf(q, Math.min(9, Math.max(3, 2 - Math.floor(Math.log10(Math.abs(q))))))} nC`}
         series={[{ pts: qS, cls: 'c1' }]} xDomain={[0, 2 * R]} yDomain={Q === 0 ? [-1, 1] : [Math.min(0, Q * 1.12), Math.max(0, Q * 1.12)]}
         xLabel="r (cm)" yLabel="q_enc (nC)" cursor={r} dots={[{ x: r, y: q, cls: 'c1' }]} vlines={[{ x: R, label: 'R' }]} hlines={[{ y: Q, label: 'Q' }]} />
     </div>

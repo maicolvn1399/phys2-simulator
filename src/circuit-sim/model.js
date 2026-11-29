@@ -171,6 +171,16 @@ export function analyze(comps) {
   const N = count, gnd = E.na;
   const shorted = src.find(e => e.na === e.nb);
   if (shorted) { res.ok = false; res.msgs.push(`La fuente ${shorted.name} está en cortocircuito (sus dos terminales están unidos por cables).`); return res; }
+  // cada fuente tiene que estar en un camino cerrado; si no, no circula corriente y no hay nada que resolver
+  const open = src.find(e => {
+    const seen = new Set([e.na]);
+    for (let grew = true; grew && !seen.has(e.nb);) {
+      grew = false;
+      for (const x of els) if (x !== e && (x.type === 'R' || x.type === 'E') && seen.has(x.na) !== seen.has(x.nb)) { seen.add(x.na); seen.add(x.nb); grew = true; }
+    }
+    return !seen.has(e.nb);
+  });
+  if (open) { res.ok = false; res.msgs.push(`El circuito está abierto: la fuente ${open.name} no forma un camino cerrado, así que no circula corriente. Una sus terminales a través de resistencias.`); return res; }
   const unk = [...Array(N).keys()].filter(k => k !== gnd);
   const idx = new Map(unk.map((k, i) => [k, i]));
   const nU = unk.length, nS = src.length, dim = nU + nS;
@@ -193,10 +203,24 @@ export function analyze(comps) {
     if (idx.has(e.na)) A[j][idx.get(e.na)] -= 1;
     bvec[j] = e.value;
   });
-  // regularización mínima (nodos flotantes), proporcional a las conductancias para no sesgar circuitos en kΩ
+  // nodos flotantes (sin camino por resistencias o fuentes hasta la tierra): se fijan a 0 V con una conductancia mínima.
+  // Solo a esos: así los nodos conectados se resuelven exactos, sin sesgo aunque se mezclen Ω y kΩ.
+  const reach = new Set([gnd]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const e of [...Rs, ...src]) {
+      if (reach.has(e.na) !== reach.has(e.nb)) { reach.add(e.na); reach.add(e.nb); grew = true; }
+    }
+  }
   const gReg = 1e-12 * Math.max(1e-12, ...Rs.map(r => 1 / Math.max(r.value, 1e-9)));
-  for (let i = 0; i < nU; i++) A[i][i] += gReg;
+  for (const k of unk) if (!reach.has(k)) A[idx.get(k)][idx.get(k)] += gReg;
   const x = gauss(A, bvec);
+  if (x.singular) {
+    // con fuentes ideales: dos en paralelo (o un lazo hecho solo de fuentes y cables) no tienen solución única
+    res.ok = false;
+    res.msgs.push('Hay fuentes ε conectadas directamente en paralelo, o un lazo cerrado formado solo por fuentes y cables. Con fuentes ideales eso no tiene solución única (o se contradice): agregue una resistencia en ese lazo.');
+    return res;
+  }
   const Vn = Array(N).fill(0);
   unk.forEach((k, i) => { Vn[k] = x[i]; });
   res.V = Vn;
@@ -261,17 +285,21 @@ export function analyze(comps) {
 
 function gauss(A, b) {
   const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  const big = Math.max(1e-300, ...A.flat().map(Math.abs));
+  let singular = false;
   for (let c = 0; c < n; c++) {
     let p = c;
     for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
     [M[c], M[p]] = [M[p], M[c]];
-    if (Math.abs(M[c][c]) < 1e-15) continue;
+    if (Math.abs(M[c][c]) < 1e-12 * big) { singular = true; continue; }
     for (let r = 0; r < n; r++) if (r !== c) {
       const f = M[r][c] / M[c][c];
       for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
     }
   }
-  return M.map((r, i) => (Math.abs(r[i]) < 1e-15 ? 0 : r[n] / r[i]));
+  const x = M.map((r, i) => (Math.abs(r[i]) < 1e-12 * big ? 0 : r[n] / r[i]));
+  x.singular = singular;
+  return x;
 }
 
 /** Reparte la corriente de cada nodo entre sus cables (como si fueran resistencias iguales muy pequeñas). */
